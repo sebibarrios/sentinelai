@@ -7,6 +7,7 @@ os.environ.setdefault(
 os.environ["ENVIRONMENT"] = "test"
 os.environ["JWT_SECRET"] = "test-secret-that-is-at-least-32-bytes-long"
 os.environ["OPENAI_API_KEY"] = ""
+os.environ["JOBS_WORKER_ENABLED"] = "false"  # tests run jobs explicitly
 
 from collections.abc import Callable, Iterator  # noqa: E402
 from pathlib import Path  # noqa: E402

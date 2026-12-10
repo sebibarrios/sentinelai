@@ -114,8 +114,8 @@ A versioned evaluation set (`backend/evals/`) of questions about the synthetic d
 
 | Phase | Delivers |
 |---|---|
-| 1 | This design; pgvector in every environment; the provider switch (Gemini or OpenAI) for chat and embeddings; a site-wide AI budget |
-| 2 | Audit log, light/dark themes, new navigation, background job queue, deeper health check |
+| 1 ✅ | This design; pgvector in every environment; the provider switch (Gemini or OpenAI) for chat and embeddings; a site-wide AI budget |
+| 2 ✅ | Audit log, light/dark themes, new navigation, background job queue, deeper health check |
 | 3 | Windows, process and DNS ingestion; the 7 new rules with ATT&CK mappings; updated synthetic data |
 | 4 | Knowledge base ingestion (chunking, embeddings, hybrid search), the RAG assistant with validated citations, prompt-injection test suite, redaction |
 | 5 | Investigation workspace with reviewed AI findings, ATT&CK view, versioned reports, PDF export |

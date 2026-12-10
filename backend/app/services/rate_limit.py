@@ -140,5 +140,7 @@ def clear(db: Session, limit: Limit, key: str) -> None:
     )
 
 
-def prune(db: Session) -> None:
-    db.execute(delete(RateLimitHit).where(RateLimitHit.created_at < utcnow() - RETENTION))
+def prune(db: Session) -> int:
+    """Delete counters older than any window uses. Returns how many were deleted."""
+    result = db.execute(delete(RateLimitHit).where(RateLimitHit.created_at < utcnow() - RETENTION))
+    return result.rowcount

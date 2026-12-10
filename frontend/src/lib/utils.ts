@@ -25,7 +25,8 @@ export function formatRelative(iso: string): string {
   ];
   const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
   for (const [unit, size] of units) {
-    if (Math.abs(seconds) >= size) return rtf.format(-Math.round(seconds / size), unit);
+    if (Math.abs(seconds) >= size)
+      return rtf.format(-Math.round(seconds / size), unit);
   }
   return "just now";
 }

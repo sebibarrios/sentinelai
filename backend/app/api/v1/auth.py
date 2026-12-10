@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser
 from app.core.config import get_settings
-from app.core.errors import Conflict, Unauthorized
+from app.core.errors import Conflict, TooManyRequests, Unauthorized
 from app.core.security import (
     create_access_token,
     decode_access_token,
@@ -18,7 +18,8 @@ from app.db.session import get_db
 from app.models import User
 from app.models.enums import Role
 from app.schemas.user import UserLogin, UserOut, UserRegister
-from app.services import rate_limit
+from app.services import audit, rate_limit
+from app.services.audit import Action
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -55,6 +56,10 @@ def register(
         role=Role.viewer,  # least privilege; admins promote
     )
     db.add(user)
+    db.flush()
+    audit.record(
+        db, Action.registered, request=request, actor=user, target_type="user", target_id=user.id
+    )
     db.commit()
     db.refresh(user)
     set_session_cookie(response, user)
@@ -73,8 +78,14 @@ def login(
     # under the limit, and no lock is held during the slow password hash. During a
     # lockout even the right password is refused. Unknown emails are counted exactly
     # like real ones, so lockouts don't reveal which accounts exist.
-    rate_limit.reserve(db, per_account, data.email)
-    ip_hit = rate_limit.reserve(db, per_ip, ip) if ip is not None else None
+    try:
+        rate_limit.reserve(db, per_account, data.email)
+        ip_hit = rate_limit.reserve(db, per_ip, ip) if ip is not None else None
+    except TooManyRequests:
+        db.rollback()
+        audit.record(db, Action.login_blocked, request=request, actor_email=data.email)
+        db.commit()
+        raise
     rate_limit.prune(db)
     db.commit()
 
@@ -83,11 +94,21 @@ def login(
     # doesn't reveal which emails are registered.
     valid = verify_password(data.password, user.password_hash if user else None)
     if not user or not valid or not user.is_active:
+        reason = "inactive" if (user and valid) else "invalid_credentials"
+        audit.record(
+            db,
+            Action.login_failed,
+            request=request,
+            actor_email=data.email,
+            details={"reason": reason},
+        )
+        db.commit()
         raise Unauthorized("Invalid email or password")  # the reservations stay counted
 
     rate_limit.clear(db, per_account, data.email)
     rate_limit.release(db, ip_hit)
     user.last_login_at = utcnow()
+    audit.record(db, Action.login_succeeded, request=request, actor=user)
     db.commit()
     set_session_cookie(response, user)
     return user
@@ -108,6 +129,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)) 
             user = None
         if user and payload.get("sv") == user.session_version:
             user.session_version += 1
+            audit.record(db, Action.logout, request=request, actor=user)
             db.commit()
     response.delete_cookie(get_settings().cookie_name, path="/")
 

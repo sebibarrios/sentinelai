@@ -9,9 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/table";
 import { useMe } from "@/hooks/use-auth";
+import { useTheme } from "@/hooks/use-theme";
 import { api, ApiError } from "@/lib/api";
 import type { User } from "@/lib/types";
-import { capitalize, formatDateTime } from "@/lib/utils";
+import type { ThemePreference } from "@/lib/theme";
+import { capitalize, cn, formatDateTime } from "@/lib/utils";
 
 function errorText(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.displayMessage : fallback;
@@ -22,16 +24,66 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Manage your profile and password." />
+      <PageHeader
+        title="Settings"
+        description="Manage your profile, appearance and password."
+      />
       {!me ? (
         <Skeleton className="h-64 w-full max-w-2xl" />
       ) : (
         <div className="flex max-w-2xl flex-col gap-6">
           <ProfileForm me={me} />
+          <AppearanceForm />
           <PasswordForm />
         </div>
       )}
     </>
+  );
+}
+
+const THEME_OPTIONS: { value: ThemePreference; label: string; hint: string }[] =
+  [
+    { value: "dark", label: "Dark", hint: "Default" },
+    { value: "light", label: "Light", hint: "For bright rooms" },
+    { value: "system", label: "System", hint: "Follows your device" },
+  ];
+
+function AppearanceForm() {
+  const { preference, setPreference } = useTheme();
+  return (
+    <section className="flex flex-col gap-4 rounded-lg border bg-panel p-6">
+      <h2 className="font-medium">Appearance</h2>
+      <div
+        role="radiogroup"
+        aria-label="Theme"
+        className="grid gap-2 sm:grid-cols-3"
+      >
+        {THEME_OPTIONS.map((option) => {
+          const selected = preference === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => setPreference(option.value)}
+              className={cn(
+                "flex flex-col items-start rounded-md border px-4 py-3 text-left transition-colors",
+                selected
+                  ? "border-primary bg-secondary"
+                  : "hover:bg-secondary/60",
+              )}
+            >
+              <span className="font-medium">{option.label}</span>
+              <span className="text-sm text-muted-foreground">
+                {option.hint}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-sm text-muted-foreground">Saved in this browser.</p>
+    </section>
   );
 }
 
@@ -58,7 +110,12 @@ function ProfileForm({ me }: { me: User }) {
       <h2 className="font-medium">Profile</h2>
       <div className="flex flex-col gap-2">
         <Label htmlFor="name">Full name</Label>
-        <Input id="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+        <Input
+          id="name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={120}
+        />
       </div>
       <dl className="grid grid-cols-[140px_1fr] gap-y-2 text-sm">
         <dt className="text-muted-foreground">Email</dt>
@@ -69,7 +126,10 @@ function ProfileForm({ me }: { me: User }) {
         <dd>{formatDateTime(me.last_login_at)}</dd>
       </dl>
       <div>
-        <Button type="submit" disabled={save.isPending || !name.trim() || name === me.full_name}>
+        <Button
+          type="submit"
+          disabled={save.isPending || !name.trim() || name === me.full_name}
+        >
           {save.isPending ? "Saving…" : "Save changes"}
         </Button>
       </div>
@@ -85,7 +145,10 @@ function PasswordForm() {
 
   const change = useMutation({
     mutationFn: () =>
-      api.post<void>("/users/me/password", { current_password: current, new_password: next }),
+      api.post<void>("/users/me/password", {
+        current_password: current,
+        new_password: next,
+      }),
     onSuccess: () => {
       setCurrent("");
       setNext("");
@@ -137,11 +200,22 @@ function PasswordForm() {
           />
         </div>
       </div>
-      <p className={mismatch ? "text-sm text-sev-critical" : "text-sm text-muted-foreground"}>
-        {mismatch ? "Passwords don't match." : "At least 10 characters, with letters and numbers."}
+      <p
+        className={
+          mismatch
+            ? "text-sm text-sev-critical"
+            : "text-sm text-muted-foreground"
+        }
+      >
+        {mismatch
+          ? "Passwords don't match."
+          : "At least 10 characters, with letters and numbers."}
       </p>
       <div>
-        <Button type="submit" disabled={change.isPending || !current || !next || next !== confirm}>
+        <Button
+          type="submit"
+          disabled={change.isPending || !current || !next || next !== confirm}
+        >
           {change.isPending ? "Changing…" : "Change password"}
         </Button>
       </div>

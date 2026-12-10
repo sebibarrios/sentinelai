@@ -8,7 +8,7 @@ API = "/api/v1"
 def test_health(client):
     r = client.get(f"{API}/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "database": "ok"}
+    assert r.json() == {"status": "ok", "database": "ok", "vector_search": "ok"}
 
 
 def test_register_creates_viewer_and_sets_httponly_cookie(client):

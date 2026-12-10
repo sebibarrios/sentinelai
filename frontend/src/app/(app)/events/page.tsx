@@ -60,7 +60,7 @@ function EventsView({
   return (
     <>
       <PageHeader
-        title="Events"
+        title="Security events"
         description="Every normalized log event, newest first. Filter to follow an account or an address."
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

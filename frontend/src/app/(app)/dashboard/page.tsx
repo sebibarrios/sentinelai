@@ -28,7 +28,7 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader
-        title="Dashboard"
+        title="Overview"
         actions={
           <div role="group" aria-label="Time range" className="flex rounded-md border p-0.5">
             {RANGES.map((r) => (

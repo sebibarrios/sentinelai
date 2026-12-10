@@ -6,4 +6,4 @@ alembic upgrade head
 if [ -n "$SEED_PASSWORD" ]; then
   python -m scripts.seed
 fi
-exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --proxy-headers
+exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" --proxy-headers --no-access-log

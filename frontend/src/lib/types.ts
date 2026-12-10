@@ -2,7 +2,8 @@
 
 export type Role = "admin" | "analyst" | "viewer";
 export type Severity = "low" | "medium" | "high" | "critical";
-export type IncidentStatus = "open" | "investigating" | "contained" | "resolved" | "closed";
+export type IncidentStatus =
+  "open" | "investigating" | "contained" | "resolved" | "closed";
 
 export const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
 export const INCIDENT_STATUSES: IncidentStatus[] = [
@@ -90,7 +91,12 @@ export interface DashboardSummary extends DashboardAlerts {
 // --- Phase 4: uploads, events, alerts, AI -----------------------------------------
 
 export type AlertStatus = "open" | "acknowledged" | "dismissed" | "escalated";
-export const ALERT_STATUSES: AlertStatus[] = ["open", "acknowledged", "dismissed", "escalated"];
+export const ALERT_STATUSES: AlertStatus[] = [
+  "open",
+  "acknowledged",
+  "dismissed",
+  "escalated",
+];
 
 export interface Upload {
   id: string;
@@ -168,7 +174,11 @@ export interface IncidentReport {
   executive_summary: string;
   timeline: { time: string; event: string }[];
   affected_accounts: string[];
-  indicators: { type: "ip" | "username" | "port" | "other"; value: string; context: string }[];
+  indicators: {
+    type: "ip" | "username" | "port" | "other";
+    value: string;
+    context: string;
+  }[];
   impact_assessment: string;
   containment_steps: string[];
   recommendations: string[];
@@ -212,4 +222,33 @@ export interface DashboardAlerts {
   alert_timeline: TimelinePoint[];
   top_sources: { ip: string; alerts: number; max_severity: Severity }[];
   recent_alerts: Alert[];
+}
+
+export interface AuditLogEntry {
+  id: string;
+  occurred_at: string;
+  action: string;
+  actor_id: string | null;
+  actor_email: string | null;
+  target_type: string | null;
+  target_id: string | null;
+  ip: string | null;
+  details: Record<string, unknown>;
+}
+
+export interface SystemStatus {
+  database: {
+    status: string;
+    schema_revision: string | null;
+    pgvector: string | null;
+  };
+  jobs: {
+    queued: number;
+    running: number;
+    failed_last_24h: number;
+    oldest_queued_seconds: number | null;
+    worker_running: boolean;
+    worker_last_heartbeat: string | null;
+  };
+  ai: { enabled: boolean; provider: string; model: string };
 }

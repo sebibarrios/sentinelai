@@ -6,7 +6,13 @@ import { toast } from "sonner";
 
 import { ErrorState, PageHeader } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Skeleton,
   Table,
@@ -33,13 +39,20 @@ export default function UsersPage() {
   });
 
   const update = useMutation({
-    mutationFn: ({ id, ...body }: { id: string; role?: Role; is_active?: boolean }) =>
-      api.patch<User>(`/users/${id}`, body),
+    mutationFn: ({
+      id,
+      ...body
+    }: {
+      id: string;
+      role?: Role;
+      is_active?: boolean;
+    }) => api.patch<User>(`/users/${id}`, body),
     onSuccess: (u) => {
       qc.invalidateQueries({ queryKey: ["users"] });
       toast.success(`Updated ${u.full_name}`);
     },
-    onError: (e) => toast.error(e instanceof ApiError ? e.displayMessage : "Update failed"),
+    onError: (e) =>
+      toast.error(e instanceof ApiError ? e.displayMessage : "Update failed"),
   });
 
   return (
@@ -66,7 +79,9 @@ export default function UsersPage() {
                 <TableHead>Name</TableHead>
                 <TableHead className="hidden md:table-cell">Email</TableHead>
                 <TableHead className="w-40">Role</TableHead>
-                <TableHead className="hidden w-44 lg:table-cell">Last sign-in</TableHead>
+                <TableHead className="hidden w-44 lg:table-cell">
+                  Last sign-in
+                </TableHead>
                 <TableHead className="w-32 text-right">Access</TableHead>
               </TableRow>
             </TableHeader>
@@ -74,19 +89,33 @@ export default function UsersPage() {
               {users.data.items.map((u) => {
                 const isSelf = u.id === me?.id;
                 return (
-                  <TableRow key={u.id} className={u.is_active ? undefined : "opacity-60"}>
+                  <TableRow
+                    key={u.id}
+                    className={u.is_active ? undefined : "opacity-60"}
+                  >
                     <TableCell className="font-medium">
                       {u.full_name}
-                      {isSelf && <span className="ml-2 text-sm font-normal text-muted-foreground">(you)</span>}
+                      {isSelf && (
+                        <span className="ml-2 text-sm font-normal text-muted-foreground">
+                          (you)
+                        </span>
+                      )}
                     </TableCell>
-                    <TableCell className="hidden text-muted-foreground md:table-cell">{u.email}</TableCell>
+                    <TableCell className="hidden text-muted-foreground md:table-cell">
+                      {u.email}
+                    </TableCell>
                     <TableCell>
                       <Select
                         value={u.role}
                         disabled={isSelf || update.isPending}
-                        onValueChange={(role) => update.mutate({ id: u.id, role: role as Role })}
+                        onValueChange={(role) =>
+                          update.mutate({ id: u.id, role: role as Role })
+                        }
                       >
-                        <SelectTrigger aria-label={`Role for ${u.full_name}`} className="h-8">
+                        <SelectTrigger
+                          aria-label={`Role for ${u.full_name}`}
+                          className="h-8"
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -106,7 +135,9 @@ export default function UsersPage() {
                         variant="outline"
                         size="sm"
                         disabled={isSelf || update.isPending}
-                        onClick={() => update.mutate({ id: u.id, is_active: !u.is_active })}
+                        onClick={() =>
+                          update.mutate({ id: u.id, is_active: !u.is_active })
+                        }
                       >
                         {u.is_active ? "Deactivate" : "Reactivate"}
                       </Button>

@@ -67,3 +67,10 @@ class AiTarget(StrEnum):
 class AiKind(StrEnum):
     alert_explanation = "alert_explanation"
     incident_report = "incident_report"
+
+
+class JobStatus(StrEnum):
+    queued = "queued"
+    running = "running"
+    succeeded = "succeeded"
+    failed = "failed"

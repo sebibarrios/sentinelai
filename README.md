@@ -58,6 +58,7 @@ The full threat model, with the control and the proving test for each threat, is
 - Argon2id password hashing; sessions in `httpOnly` cookies, revoked on sign-out, password change, and deactivation
 - Account lockout counted atomically, so 30 simultaneous guesses can't exceed the 5-attempt limit (regression-tested); per-IP limits against password spraying
 - Role-based access (admin / analyst / viewer) enforced on the server for every protected route
+- Append-only audit log (the database refuses edits and deletions) of sign-ins, account changes, uploads and AI calls
 - The API refuses any request that doesn't come through the web app (shared-secret proxy); CSRF header check; Content-Security-Policy, HSTS, and clickjacking protection
 - Upload validation (type, size, content, row-level schema), with files never written to disk
 
@@ -77,7 +78,7 @@ The browser only talks to the Next.js origin, which forwards `/api/*` to FastAPI
 
 ## Testing
 
-Every push runs lint, type checks, migration checks, **166 backend tests (97% coverage, 90% minimum)**, **19 browser tests** against a production build, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
+Every push runs lint, type checks, migration checks, **185 backend tests (97% coverage, 90% minimum)**, **23 browser tests** against a production build, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
 
 ```bash
 # Backend: unit + API tests against real PostgreSQL (needs a sentinelai_test database)

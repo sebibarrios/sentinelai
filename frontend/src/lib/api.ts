@@ -33,7 +33,12 @@ function buildUrl(path: string, query?: Query): string {
   return `/api/v1${path}${qs ? `?${qs}` : ""}`;
 }
 
-async function request<T>(method: string, path: string, body?: unknown, query?: Query): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  query?: Query,
+): Promise<T> {
   const res = await fetch(buildUrl(path, query), {
     method,
     credentials: "same-origin",
@@ -55,11 +60,16 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
   }
 
   if (!res.ok) {
-    const err = (data as { error?: { code: string; message: string; details?: [] } })?.error;
+    const err = (
+      data as { error?: { code: string; message: string; details?: [] } }
+    )?.error;
     throw new ApiError(
       res.status,
       err?.code ?? "network_error",
-      err?.message ?? (res.status >= 500 ? "The server is unavailable. Try again shortly." : res.statusText),
+      err?.message ??
+        (res.status >= 500
+          ? "The server is unavailable. Try again shortly."
+          : res.statusText),
       err?.details,
     );
   }
@@ -78,11 +88,14 @@ async function upload<T>(path: string, file: File): Promise<T> {
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const err = (data as { error?: { code: string; message: string; details?: [] } })?.error;
+    const err = (
+      data as { error?: { code: string; message: string; details?: [] } }
+    )?.error;
     throw new ApiError(
       res.status,
       err?.code ?? "network_error",
-      err?.message ?? (res.status === 413 ? "The file is too large." : "Upload failed."),
+      err?.message ??
+        (res.status === 413 ? "The file is too large." : "Upload failed."),
       err?.details,
     );
   }
@@ -91,7 +104,9 @@ async function upload<T>(path: string, file: File): Promise<T> {
 
 export const api = {
   upload,
-  get: <T>(path: string, query?: Query) => request<T>("GET", path, undefined, query),
-  post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
+  get: <T>(path: string, query?: Query) =>
+    request<T>("GET", path, undefined, query),
+  post: <T>(path: string, body?: unknown) =>
+    request<T>("POST", path, body ?? {}),
   patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
 };

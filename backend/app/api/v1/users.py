@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -19,7 +19,8 @@ from app.schemas.user import (
     UserBrief,
     UserOut,
 )
-from app.services import rate_limit
+from app.services import audit, rate_limit
+from app.services.audit import Action
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -37,6 +38,7 @@ def update_profile(
 @router.post("/me/password", status_code=204)
 def change_password(
     data: PasswordChange,
+    request: Request,
     response: Response,
     user: User = CurrentUser,
     db: Session = Depends(get_db),
@@ -47,11 +49,14 @@ def change_password(
     rate_limit.reserve(db, limit, str(user.id))
     db.commit()
     if not verify_password(data.current_password, user.password_hash):
+        audit.record(db, Action.password_change_failed, request=request, actor=user)
+        db.commit()
         raise Unauthorized("Current password is incorrect")
     rate_limit.clear(db, limit, str(user.id))
     user.password_hash = hash_password(data.new_password)
     # Sign out every other session (e.g. a stolen cookie), then keep this one signed in.
     user.session_version += 1
+    audit.record(db, Action.password_changed, request=request, actor=user)
     db.commit()
     set_session_cookie(response, user)
 
@@ -87,6 +92,7 @@ def list_users(
 def admin_update_user(
     user_id: uuid.UUID,
     data: AdminUserUpdate,
+    request: Request,
     admin: User = Admin,
     db: Session = Depends(get_db),
 ) -> User:
@@ -96,11 +102,25 @@ def admin_update_user(
     if target.id == admin.id and (data.role not in (None, Role.admin) or data.is_active is False):
         # Prevents the last admin from locking everyone out by accident.
         raise AppError("You cannot demote or deactivate your own account")
-    if data.role is not None:
+
+    def log(action: Action, details: dict | None = None) -> None:
+        audit.record(
+            db,
+            action,
+            request=request,
+            actor=admin,
+            target_type="user",
+            target_id=target.id,
+            details={"email": target.email, **(details or {})},
+        )
+
+    if data.role is not None and data.role != target.role:
+        log(Action.role_changed, {"from": target.role.value, "to": data.role.value})
         target.role = data.role
-    if data.is_active is not None:
-        if target.is_active and not data.is_active:
+    if data.is_active is not None and data.is_active != target.is_active:
+        if not data.is_active:
             target.session_version += 1  # end their sessions now, not at token expiry
+        log(Action.reactivated if data.is_active else Action.deactivated)
         target.is_active = data.is_active
     db.commit()
     db.refresh(target)

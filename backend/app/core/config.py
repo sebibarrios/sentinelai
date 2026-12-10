@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     # frontend forwards (used for per-IP rate limits). Unset in local development.
     proxy_shared_secret: str | None = None
 
+    # Run the background job worker inside the API process. Tests turn it off and run
+    # jobs explicitly.
+    jobs_worker_enabled: bool = True
+
     # Deterministic offline AI responses for end-to-end tests and keyless demos.
     # Refused in production.
     ai_offline_fixtures: bool = False

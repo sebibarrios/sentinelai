@@ -1,4 +1,5 @@
-import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,14 +9,32 @@ from app.core.config import get_settings
 from app.core.csrf import RequireCustomHeaderMiddleware
 from app.core.errors import register_error_handlers
 from app.core.headers import SecurityHeadersMiddleware
+from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.proxy_auth import RequireProxySecretMiddleware
+from app.db.session import SessionLocal
+from app.services import jobs
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    if settings.jobs_worker_enabled:
+        # Housekeeping once per start (the free host restarts the API after it sleeps).
+        with SessionLocal() as db:
+            jobs.enqueue(db, "maintenance.prune")
+            db.commit()
+        jobs.worker.start()
+    yield
+    if settings.jobs_worker_enabled:
+        jobs.worker.stop()
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
 
     app = FastAPI(
+        lifespan=lifespan,
         title="SentinelAI API",
         version="0.1.0",
         description="Security log ingestion, threat detection, incident management, AI analysis.",
@@ -38,6 +57,7 @@ def create_app() -> FastAPI:
     app.add_middleware(RequireProxySecretMiddleware)
     # Added last so it wraps everything, including error and CORS responses.
     app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(RequestContextMiddleware)  # outermost: every response gets an ID
     register_error_handlers(app)
     app.include_router(api_router)
     return app

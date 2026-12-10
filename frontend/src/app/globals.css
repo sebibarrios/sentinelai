@@ -31,6 +31,29 @@
   color-scheme: dark;
 }
 
+/*
+  Light theme. Same roles, retuned for a white background: severity hues are darkened
+  so text in them keeps at least 4.5:1 contrast on panels.
+*/
+:root[data-theme="light"] {
+  --ink: #f3f5f9;
+  --panel: #ffffff;
+  --raised: #edf0f5;
+  --line: #d8dee8;
+  --fg: #162033;
+  --fg-muted: #4f5d75;
+  --fg-faint: #7f8aa0;
+  --accent: #3a5fc4;
+  --accent-ink: #ffffff;
+
+  --sev-low: #24705f;
+  --sev-medium: #8a6400;
+  --sev-high: #b24c12;
+  --sev-critical: #c02634;
+
+  color-scheme: light;
+}
+
 @theme inline {
   /* shadcn/ui semantic names mapped onto SentinelAI tokens */
   --color-background: var(--ink);

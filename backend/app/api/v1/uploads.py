@@ -6,11 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import Analyst, Viewer
 from app.core.config import get_settings
-from app.core.errors import NotFound, PayloadTooLarge
+from app.core.errors import AppError, NotFound, PayloadTooLarge
 from app.db.session import get_db
 from app.models import LogUpload, User
 from app.schemas.common import Page, PageParams
 from app.schemas.security import UploadOut
+from app.services import audit
+from app.services.audit import Action
 from app.services.uploads import ingest_upload
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
@@ -40,14 +42,38 @@ async def upload_log(
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > limit + 64 * 1024:
         raise PayloadTooLarge(f"File is larger than {settings.max_upload_mb} MB.")
-    content = await _read_limited(file, limit)
-    return ingest_upload(
+    filename = file.filename or "upload"
+    try:
+        content = await _read_limited(file, limit)
+        upload = ingest_upload(
+            db, filename=filename, content=content, user=user, max_rows=settings.max_upload_rows
+        )
+    except AppError as exc:
+        db.rollback()
+        audit.record(
+            db,
+            Action.upload_rejected,
+            request=request,
+            actor=user,
+            details={"filename": filename[:200], "reason": exc.code},
+        )
+        db.commit()
+        raise
+    audit.record(
         db,
-        filename=file.filename or "upload",
-        content=content,
-        user=user,
-        max_rows=settings.max_upload_rows,
+        Action.upload_ingested,
+        request=request,
+        actor=user,
+        target_type="upload",
+        target_id=upload.id,
+        details={
+            "filename": upload.original_filename,
+            "rows": upload.rows_parsed,
+            "alerts": upload.alerts_created,
+        },
     )
+    db.commit()
+    return upload
 
 
 @router.get("", response_model=Page[UploadOut])

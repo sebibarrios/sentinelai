@@ -4,6 +4,7 @@ import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 
+import { useTheme } from "@/hooks/use-theme";
 import { ApiError } from "@/lib/api";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -22,11 +23,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
       }),
   );
 
+  const { resolved } = useTheme();
+
   return (
     <QueryClientProvider client={client}>
       {children}
       <Toaster
-        theme="dark"
+        theme={resolved}
         position="bottom-right"
         toastOptions={{
           style: {

@@ -264,3 +264,16 @@ def test_offline_fixtures_are_labeled_grounded_and_refused_in_production(
     monkeypatch.setenv("AI_OFFLINE_FIXTURES", "true")
     with pytest.raises(RuntimeError, match="AI_OFFLINE_FIXTURES"):
         validate_for_production(Settings(_env_file=None))
+
+
+def test_new_ai_calls_are_audited_and_cached_answers_are_not(analyst_client, alerts, fake_ai, db):
+    from sqlalchemy import select
+
+    from app.models import AuditLog
+
+    alert_id = alerts["AUTH-001"]["id"]
+    analyst_client.post(f"{API}/ai/alerts/{alert_id}/explain")
+    analyst_client.post(f"{API}/ai/alerts/{alert_id}/explain")  # cache hit
+    [entry] = db.scalars(select(AuditLog).where(AuditLog.action == "ai.generated")).all()
+    assert entry.target_type == "alert" and entry.target_id == alert_id
+    assert entry.details["model"] == "fake-model-1" and entry.details["kind"]
