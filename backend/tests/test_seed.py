@@ -87,5 +87,22 @@ def test_stale_demo_timeline_moves_forward_keeping_spacing_and_nothing_in_the_fu
     # the future: record times are capped at now.
     assert db.scalar(select(func.max(Incident.updated_at))) <= now
     assert db.scalar(select(func.max(Incident.created_at))) <= now
+    # Unset times stay unset: open incidents must not gain a closed time.
+    open_closed_at = db.scalars(
+        select(Incident.closed_at).where(Incident.status.not_in(["resolved", "closed"]))
+    ).all()
+    assert open_closed_at and all(t is None for t in open_closed_at)
     # Fresh data is left alone.
     assert seed.keep_demo_timeline_recent(db, now=now) is None
+
+
+def test_repair_clears_completion_times_that_contradict_status(db, monkeypatch):
+    monkeypatch.setenv("SEED_PASSWORD", "shared-demo-pass")
+    seed.main()
+    db.execute(text("UPDATE incidents SET closed_at = now()"))  # the earlier bug's damage
+    db.commit()
+    assert seed.repair_unset_times(db) == 3  # the three demo incidents that aren't closed
+    db.expire_all()
+    rows = db.execute(select(Incident.status, Incident.closed_at)).all()
+    assert all((t is not None) == (s.value in {"resolved", "closed"}) for s, t in rows)
+    assert seed.repair_unset_times(db) == 0

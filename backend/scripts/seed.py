@@ -107,10 +107,38 @@ def keep_demo_timeline_recent(db: Session, now: datetime | None = None) -> timed
         sets = ", ".join(f"{c} = {c} + :delta" for c in columns)
         db.execute(text(f"UPDATE {table} SET {sets}"), {"delta": delta})  # noqa: S608
     for table, columns in _RECORD_TIMES.items():
-        sets = ", ".join(f"{c} = LEAST({c} + :delta, :now)" for c in columns)
+        # LEAST ignores NULLs, so an unset time (an open incident's closed_at) must be
+        # kept NULL explicitly, or it would become "now".
+        sets = ", ".join(
+            f"{c} = CASE WHEN {c} IS NULL THEN NULL ELSE LEAST({c} + :delta, :now) END"
+            for c in columns
+        )
         db.execute(text(f"UPDATE {table} SET {sets}"), {"delta": delta, "now": now})  # noqa: S608
     db.commit()
     return delta
+
+
+def repair_unset_times(db: Session) -> int:
+    """Clear completion times that their record's status says can't be set.
+
+    An earlier version of the timeline shift turned unset times into "now"; this
+    restores the rules (closed_at only on resolved/closed incidents, completed_at only
+    on completed uploads). Safe to run every start. Returns the rows fixed.
+    """
+    fixed = db.execute(
+        text(
+            "UPDATE incidents SET closed_at = NULL "
+            "WHERE closed_at IS NOT NULL AND status NOT IN ('resolved', 'closed')"
+        )
+    ).rowcount
+    fixed += db.execute(
+        text(
+            "UPDATE log_uploads SET completed_at = NULL "
+            "WHERE completed_at IS NOT NULL AND status <> 'completed'"
+        )
+    ).rowcount
+    db.commit()
+    return fixed
 
 
 def main() -> None:
@@ -182,6 +210,8 @@ def main() -> None:
             print(f"ingested {upload.rows_parsed} events -> {upload.alerts_created} alerts")
 
         if os.environ.get("DEMO_KEEP_RECENT", "").lower() in {"1", "true", "yes"}:
+            if fixed := repair_unset_times(db):
+                print(f"cleared {fixed} completion times that didn't match their status")
             shifted = keep_demo_timeline_recent(db)
             if shifted:
                 print(f"moved the demo timeline forward by {shifted}")
