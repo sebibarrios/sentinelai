@@ -1,9 +1,11 @@
 """The seed script runs on every start of the public demo, so it must be safe to repeat."""
 
-from sqlalchemy import func, select
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select, text
 
 from app.core.security import verify_password
-from app.models import Incident, LogUpload, User
+from app.models import Alert, Incident, LogUpload, SecurityEvent, User
 from app.models.enums import Role
 from scripts import seed
 
@@ -45,3 +47,45 @@ def test_reseeding_undoes_a_visitor_tampering_with_shared_demo_logins(db, monkey
     assert viewer.role == Role.viewer
     assert viewer.is_active
     assert viewer.session_version == version + 1  # the visitor's session is ended
+
+
+def test_stale_demo_timeline_moves_forward_keeping_spacing_and_nothing_in_the_future(
+    db, monkeypatch
+):
+    """The public demo's synthetic data must not age out of the dashboard's 24h view."""
+    monkeypatch.setenv("SEED_PASSWORD", "shared-demo-pass")
+    seed.main()
+    # Simulate the demo sitting untouched for two weeks.
+    db.execute(text("UPDATE security_events SET occurred_at = occurred_at - interval '14 days'"))
+    db.execute(
+        text(
+            "UPDATE alerts SET first_seen = first_seen - interval '14 days', "
+            "last_seen = last_seen - interval '14 days'"
+        )
+    )
+    db.execute(text("UPDATE incidents SET created_at = created_at - interval '14 days'"))
+    db.commit()
+
+    def snapshot():
+        db.expire_all()
+        oldest, newest = db.execute(
+            select(func.min(SecurityEvent.occurred_at), func.max(SecurityEvent.occurred_at))
+        ).one()
+        alert = db.scalar(select(Alert).order_by(Alert.first_seen).limit(1))
+        return oldest, newest, alert.first_seen - oldest
+
+    oldest_before, newest_before, alert_offset_before = snapshot()
+    now = datetime.now(UTC)
+    shifted = seed.keep_demo_timeline_recent(db, now=now)
+
+    oldest, newest, alert_offset = snapshot()
+    assert shifted is not None and shifted > timedelta(days=13)
+    assert abs((newest - now).total_seconds()) < 1  # newest event is now
+    assert newest - oldest == newest_before - oldest_before  # spacing kept
+    assert alert_offset == alert_offset_before  # alerts moved with their events
+    # An incident edited just now (updated_at wasn't backdated) must not jump into
+    # the future: record times are capped at now.
+    assert db.scalar(select(func.max(Incident.updated_at))) <= now
+    assert db.scalar(select(func.max(Incident.created_at))) <= now
+    # Fresh data is left alone.
+    assert seed.keep_demo_timeline_recent(db, now=now) is None

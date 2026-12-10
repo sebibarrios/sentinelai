@@ -14,14 +14,16 @@ import csv
 import io
 import os
 import sys
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import hash_password, verify_password
 from app.db.session import SessionLocal
 from app.ingest.synthetic import generate
-from app.models import Incident, LogUpload, User
+from app.models import Incident, LogUpload, SecurityEvent, User
 from app.models.enums import IncidentStatus, Role, Severity
 from app.schemas.incident import IncidentCreate, IncidentUpdate
 from app.services import incidents as svc
@@ -69,6 +71,46 @@ def restore_shared_demo_user(user: User, name: str, role: Role, password: str) -
     user.full_name = name
     user.role = role
     user.is_active = True
+
+
+# Columns that move with the demo timeline. Event and alert times shift as-is; record
+# times (created/updated/closed) are capped at "now" so later edits never land in the
+# future. Users, rate-limit counters and AI usage are left alone: shifting those would
+# change who is locked out or how much AI budget is left.
+_EVENT_TIMES = {
+    "security_events": ["occurred_at"],
+    "alerts": ["first_seen", "last_seen"],
+}
+_RECORD_TIMES = {
+    "alerts": ["created_at", "updated_at"],
+    "incidents": ["created_at", "updated_at", "closed_at"],
+    "incident_notes": ["created_at"],
+    "incident_history": ["created_at"],
+    "log_uploads": ["created_at", "completed_at"],
+}
+_STALE_AFTER = timedelta(hours=6)
+
+
+def keep_demo_timeline_recent(db: Session, now: datetime | None = None) -> timedelta | None:
+    """Shift the whole dataset forward so the newest event is "now".
+
+    The public demo's data is synthetic and generated once, so without this its
+    dashboard's default 24-hour view goes empty a day after deployment. Runs on every
+    start of the demo API (DEMO_KEEP_RECENT=true). Returns the shift applied, if any.
+    """
+    now = now or datetime.now(UTC)
+    newest = db.scalar(select(func.max(SecurityEvent.occurred_at)))
+    if newest is None or now - newest < _STALE_AFTER:
+        return None
+    delta = now - newest
+    for table, columns in _EVENT_TIMES.items():
+        sets = ", ".join(f"{c} = {c} + :delta" for c in columns)
+        db.execute(text(f"UPDATE {table} SET {sets}"), {"delta": delta})  # noqa: S608
+    for table, columns in _RECORD_TIMES.items():
+        sets = ", ".join(f"{c} = LEAST({c} + :delta, :now)" for c in columns)
+        db.execute(text(f"UPDATE {table} SET {sets}"), {"delta": delta, "now": now})  # noqa: S608
+    db.commit()
+    return delta
 
 
 def main() -> None:
@@ -138,6 +180,11 @@ def main() -> None:
                 max_rows=settings.max_upload_rows,
             )
             print(f"ingested {upload.rows_parsed} events -> {upload.alerts_created} alerts")
+
+        if os.environ.get("DEMO_KEEP_RECENT", "").lower() in {"1", "true", "yes"}:
+            shifted = keep_demo_timeline_recent(db)
+            if shifted:
+                print(f"moved the demo timeline forward by {shifted}")
     finally:
         db.close()
 

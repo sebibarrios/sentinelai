@@ -26,6 +26,8 @@ services:
         sync: false
       - key: SEED_ADMIN_PASSWORD # private admin password; don't publish it
         sync: false
+      - key: DEMO_KEEP_RECENT # move the synthetic timeline forward on each start
+        value: "true"
       - key: AI_PROVIDER
         value: gemini # free tier
       - key: GEMINI_API_KEY # optional; enables the AI features (free from Google AI Studio)
