@@ -292,8 +292,8 @@ def dns_tunneling(events: Sequence[Event]) -> list[AlertCandidate]:
     for (src, domain), group in group_by(
         suspicious, lambda e: (e.src_ip, registered_domain(e.query_name or ""))
     ).items():
-        dense = lambda w: len({e.query_name for e in w}) >= TUNNEL_QUERIES  # noqa: E731
-        for burst in bursts(group, TUNNEL_WINDOW, dense):
+        by_name = lambda e: e.query_name  # noqa: E731
+        for burst in bursts(group, TUNNEL_WINDOW, TUNNEL_QUERIES, distinct=by_name):
             subs = [_subdomain(e.query_name or "") for e in burst]
             alerts.append(
                 AlertCandidate(
@@ -342,8 +342,8 @@ def dga_domains(events: Sequence[Event]) -> list[AlertCandidate]:
         and _dga_like(e.query_name)
     ]
     for src, group in group_by(failed, lambda e: e.src_ip).items():
-        dense = lambda w: len({e.query_name for e in w}) >= DGA_DOMAINS  # noqa: E731
-        for burst in bursts(group, DGA_WINDOW, dense):
+        by_name = lambda e: e.query_name  # noqa: E731
+        for burst in bursts(group, DGA_WINDOW, DGA_DOMAINS, distinct=by_name):
             names = sorted({e.query_name for e in burst if e.query_name})
             alerts.append(
                 AlertCandidate(

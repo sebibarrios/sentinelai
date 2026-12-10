@@ -62,6 +62,7 @@ Three inputs are treated as hostile:
 |---|---|---|---|
 | Malicious or oversized files | Extension allow-list, the extension must agree with the content, binary rejected, hard size cap enforced while streaming, row cap; the web proxy refuses bodies over 11 MB before buffering them, so over-limit uploads get a clear 413 rather than a truncated request | `ingest/parser.py`, `api/v1/uploads.py`, `frontend/src/proxy.ts` | `test_unsafe_or_mismatched_files_are_refused`, `test_oversized_upload_rejected`; e2e oversized-upload test |
 | Path traversal through filenames | The filename is display-only and never used as a path; files are never written to disk | `services/uploads.py` | `test_path_in_filename_is_ignored` |
+| Detection used as a denial of service | Windowed rules update their counts as events enter and leave the window, so detection is one linear pass: 20,000 events crammed into one minute (which took ~12 s per rule before the Phase 3 recheck) are processed in under 0.1 s. Input-validation and PowerShell regexes are checked against 8,000-character hostile inputs | `detection/base.py`, `ingest/schema.py`, `detection/host_rules.py` | `test_detection_is_linear_on_a_hostile_packed_upload`, `test_dns_name_validation_has_no_catastrophic_backtracking`, `test_powershell_patterns_are_fast_on_long_hostile_command_lines` |
 | A bad row poisoning the dataset | Every row is validated (IP formats, port ranges, category rules); bad rows are rejected with a reason, and the import is all-or-nothing in one transaction | `ingest/schema.py`, `services/uploads.py` | `test_bad_rows_are_rejected_with_reasons_not_fatal`, `test_failure_mid_pipeline_leaves_no_partial_data` |
 
 ### AI
@@ -76,7 +77,7 @@ Three inputs are treated as hostile:
 
 ### Supply chain and process
 
-- **CI** runs lint, migration drift checks, 226 backend tests with a 90% coverage floor, 24 browser tests, and a Docker Compose smoke test on every push.
+- **CI** runs lint, migration drift checks, 239 backend tests with a 90% coverage floor, 24 browser tests, and a Docker Compose smoke test on every push.
 - **Logs** are structured JSON with a request ID on every line (also returned as `X-Request-ID`); query strings aren't logged. Detailed system status is admin-only; the public health check reports only up/down.
 - **CodeQL** scans Python and TypeScript on every push and weekly.
 - **Dependabot** opens weekly update PRs for pip, npm, GitHub Actions, and base images.
@@ -91,5 +92,7 @@ These are deliberate scope choices, not oversights:
 - **Registration still says when an email is taken.** It's rate-limited per IP; fully preventing this needs email verification, which is out of scope for a demo with no mail service.
 - **Account lockout can be used to annoy a user** by failing logins on their email. That's the standard tradeoff for lockouts; the lock is short (15 minutes) and IP limits slow the attacker.
 - **The per-IP limits need a trusted client-IP source.** They're only as accurate as the header named in `CLIENT_IP_HEADER` on the web server (set per hosting provider). Without it they're switched off (the API logs a warning once), and the per-account lock still protects every account.
+- **Beaconing can flag legitimate pollers.** Software update checks, monitoring agents and chat clients also connect on a fixed schedule. NET-003 needs at least 10 connections over 10+ minutes at near-constant intervals to one destination, but has no allow-list yet; an analyst closes these as false positives.
+- **Detection works on one upload at a time.** A burst split across two files isn't joined up, and DNS domains are grouped by their last two labels, so names under public suffixes like `co.uk` are grouped one level too high.
 - **Synthetic threat intelligence.** The known-bad IP list is a fixed demo list, not a live feed.
 - **No MFA.** It would be the next addition for a production deployment.

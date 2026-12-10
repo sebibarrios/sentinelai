@@ -81,35 +81,58 @@ def group_by(events: Iterable[Event], key: Callable[[Event], Any]) -> dict[Any, 
 def bursts(
     events: Sequence[Event],
     window: timedelta,
-    is_dense: Callable[[Sequence[Event]], bool],
+    threshold: int,
+    distinct: Callable[[Event], Any] | None = None,
 ) -> list[list[Event]]:
     """Find maximal bursts in time-sorted events.
 
-    A sliding window [left, right] moves across the events. Whenever the events in
-    the window satisfy `is_dense`, they join the current burst; overlapping dense
-    windows are merged, so one sustained attack produces one alert, not dozens.
-    Runs in O(n * cost(is_dense)).
+    A sliding window [left, right] moves across the events. The window is "dense" when
+    it holds at least `threshold` events, or, with `distinct`, at least `threshold`
+    different values of distinct(event) (e.g. different usernames or ports). Every
+    event of a dense window joins the current burst; overlapping dense windows merge,
+    so one sustained attack produces one alert, not dozens.
+
+    Runs in O(n): counts are updated as events enter and leave the window, rather than
+    recomputed per step. (Recomputing made a hostile upload that packs tens of
+    thousands of events into one window take minutes; see test_detection_is_linear.)
     """
     result: list[list[Event]] = []
-    current: list[Event] = []
-    current_refs: set[int] = set()
+    counts: dict[Any, int] = {}
     left = 0
+    burst_start = burst_end = -1  # current burst = events[burst_start : burst_end + 1]
+
+    def add(e: Event) -> None:
+        if distinct is not None:
+            k = distinct(e)
+            counts[k] = counts.get(k, 0) + 1
+
+    def remove(e: Event) -> None:
+        if distinct is not None:
+            k = distinct(e)
+            counts[k] -= 1
+            if counts[k] == 0:
+                del counts[k]
+
     for right in range(len(events)):
+        add(events[right])
         while events[right].occurred_at - events[left].occurred_at > window:
+            remove(events[left])
             left += 1
-        win = events[left : right + 1]
-        if is_dense(win):
-            if (
-                current
-                and win[0].ref not in current_refs
-                and win[0].occurred_at > current[-1].occurred_at
-            ):
-                result.append(current)
-                current, current_refs = [], set()
-            for e in win:
-                if e.ref not in current_refs:
-                    current.append(e)
-                    current_refs.add(e.ref)
-    if current:
-        result.append(current)
+        size = len(counts) if distinct is not None else right - left + 1
+        if size < threshold:
+            continue
+        # A dense window that starts after the current burst ends (and strictly later in
+        # time) begins a new burst; otherwise it extends the current one.
+        if (
+            burst_end >= 0
+            and left > burst_end
+            and events[left].occurred_at > events[burst_end].occurred_at
+        ):
+            result.append(list(events[burst_start : burst_end + 1]))
+            burst_start = left
+        elif burst_end < 0:
+            burst_start = left
+        burst_end = right
+    if burst_end >= 0:
+        result.append(list(events[burst_start : burst_end + 1]))
     return result

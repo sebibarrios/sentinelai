@@ -1,5 +1,6 @@
 """Uploads, normalized events, and the alerts detection rules produce from them."""
 
+import logging
 import uuid
 from datetime import datetime
 from typing import Any
@@ -153,11 +154,20 @@ class Alert(UUIDPrimaryKey, Base):
 
     @property
     def attack_techniques(self) -> list[dict[str, Any]]:
-        from app.attack import technique
+        from app.attack import exists, technique
 
+        # A stored ID the bundled ATT&CK data doesn't know (e.g. after a dataset update
+        # retires a technique) is skipped rather than failing the whole alert response.
+        known = [tid for tid in (self.techniques or []) if exists(tid)]
+        if len(known) < len(self.techniques or []):
+            logging.getLogger(__name__).warning(
+                "alert %s has unknown ATT&CK technique ids: %s",
+                self.id,
+                sorted(set(self.techniques) - set(known)),
+            )
         return [
             {"id": t.id, "name": t.name, "tactics": list(t.tactics), "url": t.url}
-            for t in map(technique, self.techniques)
+            for t in map(technique, known)
         ]
 
     @property

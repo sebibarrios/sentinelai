@@ -41,7 +41,7 @@ def brute_force(events: Sequence[Event]) -> list[AlertCandidate]:
     for (user, ip), group in group_by(
         _auth(events, "failure"), lambda e: (e.username, e.src_ip)
     ).items():
-        for burst in bursts(group, BRUTE_FORCE_WINDOW, lambda w: len(w) >= BRUTE_FORCE_FAILURES):
+        for burst in bursts(group, BRUTE_FORCE_WINDOW, BRUTE_FORCE_FAILURES):
             alerts.append(
                 AlertCandidate(
                     rule_id="AUTH-001",
@@ -60,8 +60,7 @@ def brute_force(events: Sequence[Event]) -> list[AlertCandidate]:
 def password_spray(events: Sequence[Event]) -> list[AlertCandidate]:
     alerts = []
     for ip, group in group_by(_auth(events, "failure"), lambda e: e.src_ip).items():
-        dense = lambda w: len({e.username for e in w}) >= SPRAY_USERS  # noqa: E731
-        for burst in bursts(group, SPRAY_WINDOW, dense):
+        for burst in bursts(group, SPRAY_WINDOW, SPRAY_USERS, distinct=lambda e: e.username):
             users = sorted({e.username for e in burst if e.username})
             alerts.append(
                 AlertCandidate(
@@ -153,8 +152,7 @@ def port_scan(events: Sequence[Event]) -> list[AlertCandidate]:
     alerts = []
     network = [e for e in events if e.category == "network" and e.dst_port is not None]
     for (src, dst), group in group_by(network, lambda e: (e.src_ip, e.dst_ip)).items():
-        dense = lambda w: len({e.dst_port for e in w}) >= SCAN_PORTS  # noqa: E731
-        for burst in bursts(group, SCAN_WINDOW, dense):
+        for burst in bursts(group, SCAN_WINDOW, SCAN_PORTS, distinct=lambda e: e.dst_port):
             ports = sorted({e.dst_port for e in burst if e.dst_port is not None})
             alerts.append(
                 AlertCandidate(
@@ -180,7 +178,7 @@ def denied_burst(events: Sequence[Event]) -> list[AlertCandidate]:
     alerts = []
     denied = [e for e in events if e.category == "network" and e.outcome == "denied"]
     for src, group in group_by(denied, lambda e: e.src_ip).items():
-        for burst in bursts(group, DENIED_WINDOW, lambda w: len(w) >= DENIED_BURST):
+        for burst in bursts(group, DENIED_WINDOW, DENIED_BURST):
             alerts.append(
                 AlertCandidate(
                     rule_id="NET-002",

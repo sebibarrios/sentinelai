@@ -62,12 +62,22 @@ def _event_dict(e: SecurityEvent) -> dict[str, Any]:
             "time": e.occurred_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "category": e.category.value,
             "outcome": e.outcome.value,
+            "event_code": e.event_code,
+            "host": e.host,
             "username": e.username,
-            "src_ip": str(e.src_ip),
+            "src_ip": str(e.src_ip) if e.src_ip else None,
             "dst_ip": str(e.dst_ip) if e.dst_ip else None,
             "dst_port": e.dst_port,
             "country": e.country,
             "user_agent": e.user_agent,
+            # Host telemetry: these are the evidence for the process, service and DNS rules.
+            "process_name": e.process_name,
+            "parent_process": e.parent_process,
+            "command_line": e.command_line,
+            "service_name": e.service_name,
+            "query_name": e.query_name,
+            "query_type": e.query_type,
+            "response_code": e.response_code,
         }.items()
         if v is not None
     }
@@ -87,6 +97,7 @@ def _alert_dict(a: Alert) -> dict[str, Any]:
         "first_seen": a.first_seen.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "last_seen": a.last_seen.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "event_count": a.event_count,
+        "attack_techniques": list(a.techniques or []),
         "details": a.details,
     }
 
