@@ -34,7 +34,7 @@ Three inputs are treated as hostile:
 | A stolen or copied cookie stays valid after logout | Each token carries the user's `session_version`; logout, password change, and deactivation bump it, so every existing token is rejected immediately | `api/deps.py` | `test_logout_revokes_a_copied_token`; e2e cookie-replay test |
 | Forged tokens (`alg: none`, wrong key) | Signature verified with a pinned algorithm; required claims enforced | `core/security.py` | `test_forged_algorithm_none_token_is_rejected`, `test_tampered_cookie_is_rejected` |
 | Weak or placeholder secrets reach production | Startup refuses placeholder `JWT_SECRET` or a missing or short `PROXY_SHARED_SECRET` in production | `core/config.py` | `test_production_refuses_placeholder_secrets`, `test_production_requires_a_strong_proxy_secret` |
-| Actions can't be traced, or traces are quietly edited | Append-only audit log of sign-ins (succeeded, failed, blocked), sign-outs, password changes, role changes, deactivations, uploads and AI calls, with actor, target and client IP; a database trigger refuses UPDATE and DELETE on it; admin-only to read; passwords never recorded | `services/audit.py`, audit log migration | `test_sign_in_outcomes_are_recorded_without_the_password`, `test_the_database_refuses_to_edit_or_delete_audit_entries`, `test_audit_log_is_admin_only_and_filterable` |
+| Actions can't be traced, or traces are quietly edited | Append-only audit log of sign-ins (succeeded, failed, blocked), sign-outs, password changes, role changes, deactivations, uploads and AI calls, with actor, target and client IP; a database trigger refuses UPDATE, and DELETE of anything newer than the one-year retention period; repeated attempts against a locked account are recorded once per lockout window, so the log can't be flooded; admin-only to read; passwords never recorded | `services/audit.py`, audit log migration | `test_sign_in_outcomes_are_recorded_without_the_password`, `test_the_database_refuses_to_edit_or_delete_audit_entries`, `test_audit_log_is_admin_only_and_filterable`, `test_hammering_a_locked_account_cannot_flood_the_audit_log`, `test_old_audit_entries_can_be_pruned_but_recent_ones_still_cannot_be_deleted` |
 
 ### Authorization
 
@@ -76,7 +76,7 @@ Three inputs are treated as hostile:
 
 ### Supply chain and process
 
-- **CI** runs lint, migration drift checks, 185 backend tests with a 90% coverage floor, 23 browser tests, and a Docker Compose smoke test on every push.
+- **CI** runs lint, migration drift checks, 190 backend tests with a 90% coverage floor, 23 browser tests, and a Docker Compose smoke test on every push.
 - **Logs** are structured JSON with a request ID on every line (also returned as `X-Request-ID`); query strings aren't logged. Detailed system status is admin-only; the public health check reports only up/down.
 - **CodeQL** scans Python and TypeScript on every push and weekly.
 - **Dependabot** opens weekly update PRs for pip, npm, GitHub Actions, and base images.

@@ -8,8 +8,11 @@ its own process later only means running `run_worker()` there.
 - Claiming uses SELECT ... FOR UPDATE SKIP LOCKED: concurrent workers each get a
   different job and never wait on each other.
 - A failed job is retried with exponential backoff until max_attempts.
+- While a job runs, its worker refreshes the lock every LOCK_REFRESH_SECONDS, so a
+  long job is never mistaken for an abandoned one.
 - A job whose worker died mid-run (deploy, crash, the free plan's sleep) is requeued
-  once its lock is older than STALE_AFTER.
+  once its lock is older than STALE_AFTER, or failed if it has used all its attempts
+  (a job that keeps crashing its worker must not loop forever).
 """
 
 import logging
@@ -22,7 +25,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.db.base import utcnow
@@ -36,6 +39,7 @@ Handler = Callable[[Session, dict[str, Any]], dict[str, Any] | None]
 _HANDLERS: dict[str, Handler] = {}
 
 STALE_AFTER = timedelta(minutes=10)
+LOCK_REFRESH_SECONDS = 60.0  # must be well under STALE_AFTER
 BACKOFF_BASE = timedelta(seconds=15)
 WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"
 
@@ -72,14 +76,48 @@ def enqueue(
 
 
 def recover_stale(db: Session) -> int:
-    """Requeue jobs whose worker stopped mid-run. Returns how many."""
+    """Handle jobs whose worker stopped mid-run: requeue them, or fail them if they've
+    used every attempt. Returns how many were requeued."""
+    stale = (Job.status == JobStatus.running, Job.locked_at < utcnow() - STALE_AFTER)
+    db.execute(
+        update(Job)
+        .where(*stale, Job.attempts >= Job.max_attempts)
+        .values(
+            status=JobStatus.failed,
+            locked_at=None,
+            locked_by=None,
+            finished_at=utcnow(),
+            last_error="The worker stopped mid-run on the last attempt.",
+        )
+    )
     result = db.execute(
         update(Job)
-        .where(Job.status == JobStatus.running, Job.locked_at < utcnow() - STALE_AFTER)
-        .values(status=JobStatus.queued, locked_at=None, locked_by=None)
+        .where(*stale, Job.attempts < Job.max_attempts)
+        .values(
+            status=JobStatus.queued,
+            locked_at=None,
+            locked_by=None,
+            last_error="The worker stopped mid-run; retrying.",
+        )
     )
     db.commit()
     return result.rowcount
+
+
+def _keep_lock_fresh(job_id: uuid.UUID, worker: str, done: threading.Event) -> None:
+    """Runs beside a job: proves the worker is alive by refreshing the lock."""
+    while not done.wait(LOCK_REFRESH_SECONDS):
+        try:
+            with SessionLocal() as db:
+                db.execute(
+                    update(Job)
+                    .where(Job.id == job_id, Job.locked_by == worker)
+                    .where(Job.status == JobStatus.running)
+                    .values(locked_at=utcnow())
+                )
+                db.commit()
+        except Exception:
+            logger.warning("couldn't refresh the lock on job %s", job_id)
 
 
 def _claim(db: Session, worker: str) -> Job | None:
@@ -111,6 +149,9 @@ def run_one(worker: str = WORKER_ID) -> uuid.UUID | None:
 
     # The handler gets its own session, so a failure inside it can't leave the claim
     # bookkeeping half-written.
+    done = threading.Event()
+    heartbeat = threading.Thread(target=_keep_lock_fresh, args=(job_id, worker, done), daemon=True)
+    heartbeat.start()
     with SessionLocal() as work:
         try:
             fn = _HANDLERS.get(kind)
@@ -125,6 +166,8 @@ def run_one(worker: str = WORKER_ID) -> uuid.UUID | None:
             error = f"{type(exc).__name__}: {exc}"[:2000]
             logger.warning("job %s (%s) failed: %s", job_id, kind, error)
             logger.debug("".join(traceback.format_exception(exc)))
+    done.set()
+    heartbeat.join()
 
     with SessionLocal() as db:
         job = db.get(Job, job_id)
@@ -212,8 +255,10 @@ worker = Worker()
 
 @handler("maintenance.prune")
 def prune_expired_records(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
-    """Delete expired rate-limit counters and finished jobs older than 30 days."""
-    from app.services import rate_limit
+    """Delete expired rate-limit counters, finished jobs older than 30 days, and audit
+    entries past their retention period."""
+    from app.models import AuditLog
+    from app.services import audit, rate_limit
 
     hits = rate_limit.prune(db)
     old_jobs = (
@@ -224,4 +269,11 @@ def prune_expired_records(db: Session, payload: dict[str, Any]) -> dict[str, Any
         )
         .delete(synchronize_session=False)
     )
-    return {"rate_limit_hits_deleted": hits, "jobs_deleted": old_jobs}
+    old_audit = db.execute(
+        delete(AuditLog).where(AuditLog.occurred_at < utcnow() - audit.RETENTION)
+    ).rowcount
+    return {
+        "rate_limit_hits_deleted": hits,
+        "jobs_deleted": old_jobs,
+        "audit_logs_deleted": old_audit,
+    }

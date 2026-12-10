@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -14,15 +15,22 @@ from app.core.proxy_auth import RequireProxySecretMiddleware
 from app.db.session import SessionLocal
 from app.services import jobs
 
+logger = logging.getLogger("sentinelai")
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     if settings.jobs_worker_enabled:
         # Housekeeping once per start (the free host restarts the API after it sleeps).
-        with SessionLocal() as db:
-            jobs.enqueue(db, "maintenance.prune")
-            db.commit()
+        # A database blip at startup must not stop the API from serving: skip it this
+        # time; the worker keeps polling and recovers on its own.
+        try:
+            with SessionLocal() as db:
+                jobs.enqueue(db, "maintenance.prune")
+                db.commit()
+        except Exception:
+            logger.warning("couldn't queue startup housekeeping; continuing", exc_info=True)
         jobs.worker.start()
     yield
     if settings.jobs_worker_enabled:

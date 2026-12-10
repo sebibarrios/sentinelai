@@ -83,7 +83,13 @@ def login(
         ip_hit = rate_limit.reserve(db, per_ip, ip) if ip is not None else None
     except TooManyRequests:
         db.rollback()
-        audit.record(db, Action.login_blocked, request=request, actor_email=data.email)
+        audit.record_once_per_window(
+            db,
+            Action.login_blocked,
+            per_account.window,
+            request=request,
+            actor_email=data.email,
+        )
         db.commit()
         raise
     rate_limit.prune(db)

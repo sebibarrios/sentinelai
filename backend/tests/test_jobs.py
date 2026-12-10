@@ -125,7 +125,11 @@ def test_prune_job_removes_expired_records(db):
     db.commit()
     job = _enqueue(db, "maintenance.prune")
     jobs.run_one()
-    assert _fresh(db, job.id).result == {"rate_limit_hits_deleted": 1, "jobs_deleted": 0}
+    assert _fresh(db, job.id).result == {
+        "rate_limit_hits_deleted": 1,
+        "jobs_deleted": 0,
+        "audit_logs_deleted": 0,
+    }
     assert [h.key for h in db.scalars(select(RateLimitHit)).all()] == ["new"]
 
 

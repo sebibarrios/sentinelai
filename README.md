@@ -78,7 +78,7 @@ The browser only talks to the Next.js origin, which forwards `/api/*` to FastAPI
 
 ## Testing
 
-Every push runs lint, type checks, migration checks, **185 backend tests (97% coverage, 90% minimum)**, **23 browser tests** against a production build, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
+Every push runs lint, type checks, migration checks, **190 backend tests (97% coverage, 90% minimum)**, **23 browser tests** against a production build, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
 
 ```bash
 # Backend: unit + API tests against real PostgreSQL (needs a sentinelai_test database)
