@@ -56,8 +56,22 @@ def test_csv_column_aliases_are_understood():
 
 
 def test_missing_required_columns_fails_whole_file():
-    with pytest.raises(ParseError, match="missing required columns: outcome"):
-        parse_log("x.csv", b"timestamp,category,action,src_ip\n", max_rows=10)
+    with pytest.raises(ParseError, match="missing required columns: timestamp"):
+        parse_log("x.csv", b"category,action,src_ip\n", max_rows=10)
+    with pytest.raises(ParseError, match="category \\(or a Windows event ID column\\)"):
+        parse_log("x.csv", b"timestamp,action,src_ip\n", max_rows=10)
+
+
+def test_columns_some_event_types_need_are_checked_per_row():
+    # No outcome column: fine for a DNS row (inferred), but an auth row needs one.
+    data = (
+        b"timestamp,category,src_ip,username,query_name\n"
+        b"2026-12-01T10:00:00Z,dns,10.0.0.1,,ok.example.com\n"
+        b"2026-12-01T10:00:00Z,auth,10.0.0.1,pat,\n"
+    )
+    r = parse_log("x.csv", data, max_rows=10)
+    assert len(r.rows) == 1 and r.rejected_count == 1
+    assert "auth events must have outcome success or failure" in r.rejection_samples[0]["reason"]
 
 
 def test_json_array_and_ndjson():

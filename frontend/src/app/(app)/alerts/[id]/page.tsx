@@ -6,11 +6,18 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { AiList, AiPanel } from "@/components/ai-panel";
+import { AttackTechniques } from "@/components/attack-techniques";
 import { EventsTable } from "@/components/evidence-table";
 import { AlertStatusBadge, SeverityBadge } from "@/components/severity";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/table";
 import { useCan } from "@/hooks/use-auth";
 import {
@@ -22,7 +29,7 @@ import {
 } from "@/hooks/use-security";
 import { ApiError } from "@/lib/api";
 import type { AlertDetail, AlertStatus } from "@/lib/types";
-import { capitalize, formatDateTime } from "@/lib/utils";
+import { capitalize, cn, formatDateTime } from "@/lib/utils";
 
 export default function AlertPage() {
   const { id } = useParams<{ id: string }>();
@@ -52,6 +59,16 @@ export default function AlertPage() {
 }
 
 /** "failure_ips" -> "Failure IPs": evidence keys come straight from detection rules. */
+// Evidence values that are code or paths, shown in monospace.
+const CODE_FIELDS = new Set([
+  "command_line",
+  "decoded_command",
+  "parent_process",
+  "process",
+  "service_binary",
+  "sample",
+]);
+
 function label(key: string) {
   return capitalize(key.replaceAll("_", " ")).replace(/\bips?\b/gi, (m) =>
     m.toLowerCase() === "ips" ? "IPs" : "IP",
@@ -81,7 +98,9 @@ function AlertView({ alert }: { alert: AlertDetail }) {
           <p className="text-sm text-muted-foreground">
             {alert.rule_id} {alert.rule_name}
           </p>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight">{alert.title}</h1>
+          <h1 className="mt-1 text-xl font-semibold tracking-tight">
+            {alert.title}
+          </h1>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <SeverityBadge severity={alert.severity} />
             <AlertStatusBadge status={alert.status} />
@@ -97,7 +116,11 @@ function AlertView({ alert }: { alert: AlertDetail }) {
                   status.mutate(v as AlertStatus, {
                     onSuccess: () => toast.success(`Alert marked ${v}`),
                     onError: (e) =>
-                      toast.error(e instanceof ApiError ? e.displayMessage : "Update failed"),
+                      toast.error(
+                        e instanceof ApiError
+                          ? e.displayMessage
+                          : "Update failed",
+                      ),
                   })
                 }
               >
@@ -115,7 +138,9 @@ function AlertView({ alert }: { alert: AlertDetail }) {
             )}
             {linked ? (
               <Button asChild variant="outline">
-                <Link href={`/incidents/${alert.incident_id}`}>Open linked incident</Link>
+                <Link href={`/incidents/${alert.incident_id}`}>
+                  Open linked incident
+                </Link>
               </Button>
             ) : (
               <Button
@@ -127,11 +152,17 @@ function AlertView({ alert }: { alert: AlertDetail }) {
                       router.push(`/incidents/${r.incident_id}`);
                     },
                     onError: (e) =>
-                      toast.error(e instanceof ApiError ? e.displayMessage : "Couldn't promote"),
+                      toast.error(
+                        e instanceof ApiError
+                          ? e.displayMessage
+                          : "Couldn't promote",
+                      ),
                   })
                 }
               >
-                {promote.isPending ? "Creating incident…" : "Promote to incident"}
+                {promote.isPending
+                  ? "Creating incident…"
+                  : "Promote to incident"}
               </Button>
             )}
           </div>
@@ -139,13 +170,20 @@ function AlertView({ alert }: { alert: AlertDetail }) {
       </header>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <section className="min-w-0 rounded-lg border bg-panel p-5" aria-labelledby="verified-heading">
-          <h2 id="verified-heading" className="flex items-center gap-2 font-medium">
+        <section
+          className="min-w-0 rounded-lg border bg-panel p-5"
+          aria-labelledby="verified-heading"
+        >
+          <h2
+            id="verified-heading"
+            className="flex items-center gap-2 font-medium"
+          >
             <ShieldCheck className="size-4 text-sev-low" aria-hidden />
             Verified finding
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Produced by a deterministic rule from the log events below. Rule: {alert.rule_description}.
+            Produced by a deterministic rule from the log events below. Rule:{" "}
+            {alert.rule_description}.
           </p>
           <dl className="mt-4 grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-x-4 gap-y-2">
             <dt className="text-muted-foreground">First seen</dt>
@@ -169,10 +207,18 @@ function AlertView({ alert }: { alert: AlertDetail }) {
             {Object.entries(alert.details).map(([k, v]) => (
               <div key={k} className="contents">
                 <dt className="text-muted-foreground">{label(k)}</dt>
-                <dd className="break-words">{formatValue(v)}</dd>
+                <dd
+                  className={cn(
+                    "break-words",
+                    CODE_FIELDS.has(k) && "font-mono text-xs",
+                  )}
+                >
+                  {formatValue(v)}
+                </dd>
               </div>
             ))}
           </dl>
+          <AttackTechniques techniques={alert.attack_techniques} />
         </section>
 
         <AiPanel
@@ -192,11 +238,14 @@ function AlertView({ alert }: { alert: AlertDetail }) {
               <p className="text-muted-foreground">{ex.explanation}</p>
               <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
                 <span>
-                  <span className="text-muted-foreground">Suggested severity:</span>{" "}
+                  <span className="text-muted-foreground">
+                    Suggested severity:
+                  </span>{" "}
                   {capitalize(ex.recommended_severity)}
                 </span>
                 <span>
-                  <span className="text-muted-foreground">Confidence:</span> {capitalize(ex.confidence)}
+                  <span className="text-muted-foreground">Confidence:</span>{" "}
+                  {capitalize(ex.confidence)}
                 </span>
               </div>
               {ex.investigation_steps.length > 0 && (
@@ -208,7 +257,9 @@ function AlertView({ alert }: { alert: AlertDetail }) {
                     {ex.investigation_steps.map((s, i) => (
                       <li key={i}>
                         {s.step}
-                        <span className="block text-sm text-muted-foreground">{s.rationale}</span>
+                        <span className="block text-sm text-muted-foreground">
+                          {s.rationale}
+                        </span>
                       </li>
                     ))}
                   </ol>
@@ -221,14 +272,21 @@ function AlertView({ alert }: { alert: AlertDetail }) {
         </AiPanel>
       </div>
 
-      <section className="rounded-lg border bg-panel" aria-labelledby="evidence-heading">
+      <section
+        className="rounded-lg border bg-panel"
+        aria-labelledby="evidence-heading"
+      >
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pb-2 pt-5">
           <h2 id="evidence-heading" className="font-medium">
-            Evidence <span className="font-normal text-muted-foreground">({alert.evidence.length})</span>
+            Evidence{" "}
+            <span className="font-normal text-muted-foreground">
+              ({alert.evidence.length})
+            </span>
           </h2>
           {alert.evidence_truncated && (
             <p className="text-sm text-muted-foreground">
-              Showing the first {alert.evidence.length} of {alert.event_count} events.
+              Showing the first {alert.evidence.length} of {alert.event_count}{" "}
+              events.
             </p>
           )}
         </div>

@@ -4,12 +4,19 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search, X } from "lucide-react";
 
+import { TechniqueIds } from "@/components/attack-techniques";
 import { Pagination } from "@/components/pagination";
 import { AlertStatusBadge, SeverityBadge } from "@/components/severity";
 import { EmptyState, ErrorState, PageHeader } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Skeleton,
   Table,
@@ -21,13 +28,21 @@ import {
 } from "@/components/ui/table";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useAlerts, useRules } from "@/hooks/use-security";
-import { ALERT_STATUSES, SEVERITIES, type AlertStatus, type Severity } from "@/lib/types";
+import {
+  ALERT_STATUSES,
+  SEVERITIES,
+  type AlertStatus,
+  type Severity,
+} from "@/lib/types";
 import { capitalize, formatDateTime } from "@/lib/utils";
 
 const ALL = "all";
 const PAGE_SIZE = 25;
 
-function pick<T extends string>(value: string | null, allowed: readonly T[]): T | undefined {
+function pick<T extends string>(
+  value: string | null,
+  allowed: readonly T[],
+): T | undefined {
   return allowed.includes(value as T) ? (value as T) : undefined;
 }
 
@@ -44,7 +59,8 @@ export default function AlertsPage() {
       key={params.toString()}
       initial={{
         severity: pick(params.get("severity"), SEVERITIES) ?? ALL,
-        status: status === "all" ? ALL : (pick(status, ALERT_STATUSES) ?? "open"),
+        status:
+          status === "all" ? ALL : (pick(status, ALERT_STATUSES) ?? "open"),
         rule: params.get("rule_id") ?? ALL,
         srcIp: params.get("src_ip") ?? undefined,
         uploadId: params.get("upload_id") ?? undefined,
@@ -85,11 +101,18 @@ function AlertsView({ initial }: { initial: Initial }) {
   });
 
   const filtered =
-    severity !== ALL || status !== ALL || rule !== ALL || q !== "" || !!srcIp || !!uploadId;
-  const reset = <T,>(set: (v: T) => void) => (v: T) => {
-    set(v);
-    setPage(1);
-  };
+    severity !== ALL ||
+    status !== ALL ||
+    rule !== ALL ||
+    q !== "" ||
+    !!srcIp ||
+    !!uploadId;
+  const reset =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setPage(1);
+    };
 
   return (
     <>
@@ -111,7 +134,10 @@ function AlertsView({ initial }: { initial: Initial }) {
             onChange={(e) => reset(setSearch)(e.target.value)}
           />
         </div>
-        <Select value={status} onValueChange={(v) => reset(setStatus)(v as AlertStatus | typeof ALL)}>
+        <Select
+          value={status}
+          onValueChange={(v) => reset(setStatus)(v as AlertStatus | typeof ALL)}
+        >
           <SelectTrigger className="lg:w-44" aria-label="Filter by status">
             <SelectValue />
           </SelectTrigger>
@@ -124,7 +150,10 @@ function AlertsView({ initial }: { initial: Initial }) {
             ))}
           </SelectContent>
         </Select>
-        <Select value={severity} onValueChange={(v) => reset(setSeverity)(v as Severity | typeof ALL)}>
+        <Select
+          value={severity}
+          onValueChange={(v) => reset(setSeverity)(v as Severity | typeof ALL)}
+        >
           <SelectTrigger className="lg:w-40" aria-label="Filter by severity">
             <SelectValue />
           </SelectTrigger>
@@ -156,10 +185,22 @@ function AlertsView({ initial }: { initial: Initial }) {
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">Also filtered by</span>
           {srcIp && (
-            <FilterChip label={`source ${srcIp}`} onClear={() => { setSrcIp(undefined); setPage(1); }} />
+            <FilterChip
+              label={`source ${srcIp}`}
+              onClear={() => {
+                setSrcIp(undefined);
+                setPage(1);
+              }}
+            />
           )}
           {uploadId && (
-            <FilterChip label="one upload" onClear={() => { setUploadId(undefined); setPage(1); }} />
+            <FilterChip
+              label="one upload"
+              onClear={() => {
+                setUploadId(undefined);
+                setPage(1);
+              }}
+            />
           )}
         </div>
       )}
@@ -213,9 +254,15 @@ function AlertsView({ initial }: { initial: Initial }) {
               <TableRow>
                 <TableHead className="w-28">Severity</TableHead>
                 <TableHead>Alert</TableHead>
-                <TableHead className="hidden w-40 md:table-cell">Source</TableHead>
-                <TableHead className="hidden w-20 text-right lg:table-cell">Events</TableHead>
-                <TableHead className="hidden w-40 lg:table-cell">First seen</TableHead>
+                <TableHead className="hidden w-40 md:table-cell">
+                  Source
+                </TableHead>
+                <TableHead className="hidden w-20 text-right lg:table-cell">
+                  Events
+                </TableHead>
+                <TableHead className="hidden w-40 lg:table-cell">
+                  First seen
+                </TableHead>
                 <TableHead className="w-40">Status</TableHead>
               </TableRow>
             </TableHeader>
@@ -240,14 +287,19 @@ function AlertsView({ initial }: { initial: Initial }) {
                     >
                       {a.title}
                     </a>
-                    <span className="block text-sm text-muted-foreground">
-                      {a.rule_id} {a.rule_name}
+                    <span className="flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground">
+                      <span>
+                        {a.rule_id} {a.rule_name}
+                      </span>
+                      <TechniqueIds techniques={a.attack_techniques} />
                     </span>
                   </TableCell>
                   <TableCell className="hidden font-mono text-sm md:table-cell">
                     {a.src_ip ?? "—"}
                   </TableCell>
-                  <TableCell className="hidden text-right lg:table-cell">{a.event_count}</TableCell>
+                  <TableCell className="hidden text-right lg:table-cell">
+                    {a.event_count}
+                  </TableCell>
                   <TableCell className="hidden text-muted-foreground lg:table-cell">
                     {formatDateTime(a.first_seen)}
                   </TableCell>
@@ -259,13 +311,26 @@ function AlertsView({ initial }: { initial: Initial }) {
             </TableBody>
           </Table>
         )}
-        {data && <Pagination page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} />}
+        {data && (
+          <Pagination
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={data.total}
+            onPage={setPage}
+          />
+        )}
       </div>
     </>
   );
 }
 
-function FilterChip({ label, onClear }: { label: string; onClear: () => void }) {
+function FilterChip({
+  label,
+  onClear,
+}: {
+  label: string;
+  onClear: () => void;
+}) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full border bg-secondary py-0.5 pl-3 pr-1">
       {label}

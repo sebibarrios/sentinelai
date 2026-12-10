@@ -8,7 +8,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.ingest.synthetic import generate
+from app.ingest.synthetic import ALL_FIELDS, generate, generate_host_telemetry
 
 OUT = Path(__file__).resolve().parents[2] / "sample-data"
 END = datetime(2026, 10, 20, 23, 59, tzinfo=UTC)
@@ -41,8 +41,18 @@ def main() -> None:
     ]
     (OUT / "with_errors.csv").write_text("\n".join(bad) + "\n")
 
-    print(f"wrote {len(log.rows)} + {len(other.rows)} events and an error sample to {OUT}")
-    for s in log.scenarios:
+    # Windows process/service events, DNS and C2 traffic (v2 telemetry).
+    host = generate_host_telemetry(end=END, seed=11)
+    with (OUT / "windows_dns_24h.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=ALL_FIELDS)
+        writer.writeheader()
+        writer.writerows(host.rows)
+
+    print(
+        f"wrote {len(log.rows)} + {len(other.rows)} + {len(host.rows)} events and an error "
+        f"sample to {OUT}"
+    )
+    for s in log.scenarios + host.scenarios:
         print(" -", s)
 
 

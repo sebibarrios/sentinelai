@@ -184,12 +184,21 @@ def test_dashboard_includes_alert_metrics(analyst_client, uploaded):
 
 def test_rules_catalog(analyst_client):
     rules = analyst_client.get(f"{API}/alerts/rules").json()
-    assert len(rules) == 8 and rules[0] == {
+    assert len(rules) == 15 and rules[0] == {
         "id": "AUTH-001",
         "name": "Brute force",
         "description": "Repeated failed logins for one account from one IP",
         "severity": "high",
+        "techniques": [
+            {
+                "id": "T1110.001",
+                "name": "Brute Force: Password Guessing",
+                "tactics": ["Credential Access"],
+                "url": "https://attack.mitre.org/techniques/T1110/001",
+            }
+        ],
     }
+    assert {r["id"] for r in rules} >= {"WIN-001", "WIN-004", "DNS-001", "DNS-002", "NET-003"}
 
 
 @pytest.mark.parametrize("range_", ["7d", "30d"])

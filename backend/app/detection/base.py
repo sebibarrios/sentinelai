@@ -18,11 +18,20 @@ class Event:
     occurred_at: datetime
     category: str
     outcome: str
-    src_ip: str
+    src_ip: str | None = None
     username: str | None = None
     dst_ip: str | None = None
     dst_port: int | None = None
     country: str | None = None
+    event_code: int | None = None
+    host: str | None = None
+    process_name: str | None = None
+    parent_process: str | None = None
+    command_line: str | None = None
+    service_name: str | None = None
+    query_name: str | None = None
+    query_type: str | None = None
+    response_code: str | None = None
 
 
 @dataclass
@@ -35,6 +44,9 @@ class AlertCandidate:
     src_ip: str | None = None
     username: str | None = None
     dedupe_key: str = ""
+    # Overrides the rule's techniques when one alert is more specific (e.g. which
+    # system binary was abused). Must also be IDs from the bundled ATT&CK data.
+    techniques: tuple[str, ...] = ()
 
     @property
     def first_seen(self) -> datetime:
@@ -52,6 +64,9 @@ class Rule:
     description: str
     severity: Severity
     detect: Callable[[Sequence[Event]], list[AlertCandidate]]
+    # MITRE ATT&CK techniques this behavior corresponds to. Fixed per rule and checked
+    # against the bundled ATT&CK data in tests, so these are verified, not AI-suggested.
+    techniques: tuple[str, ...] = ()
 
 
 def group_by(events: Iterable[Event], key: Callable[[Event], Any]) -> dict[Any, list[Event]]:

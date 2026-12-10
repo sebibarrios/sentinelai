@@ -23,7 +23,9 @@ def test_seed_is_repeatable_and_keeps_the_admin_password_separate(db, monkeypatc
 
     assert db.scalar(select(func.count()).select_from(User)) == 3
     assert db.scalar(select(func.count()).select_from(Incident)) == len(seed.DEMO_INCIDENTS)
-    assert db.scalar(select(func.count()).select_from(LogUpload)) == 1
+    # Two demo uploads (sign-in/network, Windows/DNS), each created once.
+    uploads = db.scalars(select(LogUpload.original_filename).order_by(LogUpload.created_at))
+    assert list(uploads) == ["demo-auth-network-24h.csv", "demo-windows-dns-24h.csv"]
     admin = _user(db, "admin@sentinel.demo")
     assert verify_password("private-admin-pass", admin.password_hash)
     assert not verify_password("shared-demo-pass", admin.password_hash)
@@ -106,3 +108,15 @@ def test_repair_clears_completion_times_that_contradict_status(db, monkeypatch):
     rows = db.execute(select(Incident.status, Incident.closed_at)).all()
     assert all((t is not None) == (s.value in {"resolved", "closed"}) for s, t in rows)
     assert seed.repair_unset_times(db) == 0
+
+
+def test_a_demo_seeded_before_host_telemetry_gets_it_on_the_next_start(db, monkeypatch):
+    """The live demo was seeded with sign-in/network data only; its next start must add
+    the Windows/DNS upload without touching what's there."""
+    monkeypatch.setenv("SEED_PASSWORD", "shared-demo-pass")
+    seed.main()
+    db.execute(text("DELETE FROM log_uploads WHERE original_filename = 'demo-windows-dns-24h.csv'"))
+    db.commit()
+    seed.main()
+    names = db.scalars(select(LogUpload.original_filename).order_by(LogUpload.created_at)).all()
+    assert names == ["demo-auth-network-24h.csv", "demo-windows-dns-24h.csv"]

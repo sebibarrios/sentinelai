@@ -195,3 +195,12 @@ def test_dedupe_keys_are_stable_across_runs():
     first = {a.dedupe_key for a in run_rules(_to_events(log))}
     second = {a.dedupe_key for a in run_rules(_to_events(log))}
     assert first == second and len(first) == len(EXPECTED)
+
+
+def test_outbound_connections_to_known_bad_ips_are_flagged_with_the_internal_host():
+    beacon = [net(i * 60, "10.20.9.9", "198.51.100.200", 443, "allowed") for i in range(5)]
+    [alert] = rules.known_bad_ip(beacon)
+    assert alert.title == "Traffic to known-bad IP 198.51.100.200"
+    assert alert.details["direction"] == "outbound"
+    assert alert.details["internal_hosts"] == ["10.20.9.9"]
+    assert alert.src_ip == "10.20.9.9"  # the compromised machine, which is what to act on

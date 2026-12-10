@@ -75,9 +75,18 @@ def _canonicalize(record: dict[str, Any]) -> dict[str, Any]:
             continue
         k = key.strip().lower()
         k = FIELD_ALIASES.get(k, k)
-        if k in CANONICAL_FIELDS and k not in out:
+        if k not in CANONICAL_FIELDS:
+            continue
+        # Several columns can map to one field (a Windows export has NewProcessName for
+        # 4688 rows and ImagePath for 7045 rows). The first non-blank one wins, so an
+        # empty column can't hide a filled one.
+        if k not in out or (_is_blank(out[k]) and not _is_blank(value)):
             out[k] = value
     return out
+
+
+def _is_blank(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
 
 
 def _reason(exc: ValidationError) -> str:
@@ -125,7 +134,12 @@ def parse_log(filename: str, content: bytes, *, max_rows: int) -> ParseResult:
         headers = {
             FIELD_ALIASES.get(h.strip().lower(), h.strip().lower()) for h in reader.fieldnames
         }
-        missing = {"timestamp", "category", "action", "outcome", "src_ip"} - headers
+        # Only what every row needs. Which other columns are required depends on the
+        # event type (a DNS log has no outcome column, a process event no src_ip), so
+        # rows are checked individually and rejected with a reason.
+        missing = {"timestamp"} - headers
+        if not headers & {"category", "event_code"}:
+            missing.add("category (or a Windows event ID column)")
         if missing:
             raise ParseError(
                 f"CSV header is missing required columns: {', '.join(sorted(missing))}"

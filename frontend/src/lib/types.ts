@@ -115,26 +115,52 @@ export interface Upload {
   completed_at: string | null;
 }
 
+export type EventCategory = "auth" | "network" | "process" | "service" | "dns";
+export const EVENT_CATEGORIES: { value: EventCategory; label: string }[] = [
+  { value: "auth", label: "Sign-ins" },
+  { value: "network", label: "Network" },
+  { value: "process", label: "Processes" },
+  { value: "service", label: "Services" },
+  { value: "dns", label: "DNS" },
+];
+
 export interface SecurityEvent {
   id: number;
   upload_id: string;
   occurred_at: string;
-  category: "auth" | "network";
+  category: EventCategory;
   action: string;
   outcome: "success" | "failure" | "allowed" | "denied";
   username: string | null;
-  src_ip: string;
+  src_ip: string | null;
   dst_ip: string | null;
   dst_port: number | null;
   protocol: string | null;
   user_agent: string | null;
   country: string | null;
+  event_code: number | null;
+  host: string | null;
+  process_name: string | null;
+  parent_process: string | null;
+  command_line: string | null;
+  service_name: string | null;
+  query_name: string | null;
+  query_type: string | null;
+  response_code: string | null;
+}
+
+export interface AttackTechnique {
+  id: string;
+  name: string;
+  tactics: string[];
+  url: string;
 }
 
 export interface Alert {
   id: string;
   rule_id: string;
   rule_name: string;
+  attack_techniques: AttackTechnique[];
   title: string;
   severity: Severity;
   status: AlertStatus;
@@ -199,6 +225,7 @@ export interface Rule {
   name: string;
   description: string;
   severity: Severity;
+  techniques: AttackTechnique[];
 }
 
 export interface TimelinePoint extends Record<Severity, number> {

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, status
 from pydantic import IPvAnyAddress
 from sqlalchemy.orm import Session
 
+from app import attack
 from app.api.deps import Analyst, Viewer
 from app.db.session import get_db
 from app.detection.rules import RULES
@@ -26,7 +27,16 @@ router = APIRouter(prefix="/alerts", tags=["alerts"])
 @router.get("/rules", response_model=list[RuleOut])
 def list_rules(_: User = Viewer) -> list[dict]:
     return [
-        {"id": r.id, "name": r.name, "description": r.description, "severity": r.severity}
+        {
+            "id": r.id,
+            "name": r.name,
+            "description": r.description,
+            "severity": r.severity,
+            "techniques": [
+                {"id": t.id, "name": t.name, "tactics": list(t.tactics), "url": t.url}
+                for t in map(attack.technique, r.techniques)
+            ],
+        }
         for r in RULES
     ]
 

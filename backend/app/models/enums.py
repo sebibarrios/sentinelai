@@ -43,6 +43,9 @@ class UploadStatus(StrEnum):
 class EventCategory(StrEnum):
     auth = "auth"
     network = "network"
+    process = "process"
+    service = "service"
+    dns = "dns"
 
 
 class EventOutcome(StrEnum):

@@ -23,20 +23,22 @@ This document is the plan for building it. [ARCHITECTURE.md](ARCHITECTURE.md) de
 ### A. Dashboard
 v1's dashboard plus investigations in progress, incident response status, and recent suspicious activity across the new event types.
 
-### B. Log analyzer: new telemetry
-New event categories `windows`, `process` and `dns`, with fields `event_code`, `host`, `process_name`, `parent_process`, `command_line`, `service_name`, `query_name`, `query_type`.
+### B. Log analyzer: new telemetry ✅
+New event categories `process`, `service` and `dns`, with fields `event_code`, `host`, `process_name`, `parent_process`, `command_line`, `service_name`, `query_name`, `query_type`, `response_code`. Windows sign-ins (4624, 4625) are normalized to the existing `auth` category, so every sign-in rule covers them too.
 
 | Rule | Detects | ATT&CK (fixed, verified) | Severity |
 |---|---|---|---|
-| WIN-001 | Brute force from Windows logons (4625 bursts) | T1110.001 | high |
-| WIN-002 | Successful logon (4624) after 4625 failures | T1110, T1078 | critical |
-| WIN-003 | Suspicious process (4688): encoded PowerShell, Office spawning a shell, known LOLBins | T1059.001, T1218 | high |
-| WIN-004 | New service installed (7045), especially from temp or user paths | T1543.003 | high |
+| WIN-001 | PowerShell running encoded or downloaded code, or hiding while bypassing policy | T1059.001 | high |
+| WIN-002 | An Office app starting a shell or script host | T1204.002, T1059 | high |
+| WIN-003 | certutil / bitsadmin / mshta / regsvr32 / rundll32 used to fetch or run code | T1218 family, T1105, T1197 (per tool) | high |
+| WIN-004 | A service installed from a user-writable folder, or running a script | T1543.003 | high |
 | DNS-001 | Possible DNS tunneling: long or high-entropy subdomains to one domain | T1071.004 | medium |
 | DNS-002 | Algorithmically generated (DGA-like) domains that fail to resolve | T1568.002 | medium |
-| NET-003 | Beaconing: connections to one destination at regular intervals | T1071 | high |
+| NET-003 | Beaconing: connections to one destination at regular intervals | T1071 (T1071.001 on web ports) | high |
 
-Existing rules get fixed ATT&CK mappings too. Each rule→technique mapping is part of the rule's code and its tests, so it's a verified finding, not AI output.
+**Change from the original plan:** it had dedicated rules for Windows sign-in bursts (4625) and success after failures (4624). Because those events are normalized to `auth`, AUTH-001 and AUTH-003 already detect them, and separate rules would raise duplicate alerts for one attack. Those two slots went to WIN-002 and WIN-003, which add coverage instead. IOC-001 was also extended to outbound traffic *to* a blocklisted address, which it previously missed.
+
+Existing rules got fixed ATT&CK mappings too (NET-002 and IOC-001 stay unmapped: a denied-connection burst or a blocklist hit doesn't by itself identify a technique). Mappings are checked against MITRE's official data, bundled in `backend/app/attack/` (Enterprise ATT&CK v20.1).
 
 ### C. RAG security assistant
 ```mermaid
@@ -116,7 +118,7 @@ A versioned evaluation set (`backend/evals/`) of questions about the synthetic d
 |---|---|
 | 1 ✅ | This design; pgvector in every environment; the provider switch (Gemini or OpenAI) for chat and embeddings; a site-wide AI budget |
 | 2 ✅ | Audit log, light/dark themes, new navigation, background job queue, deeper health check |
-| 3 | Windows, process and DNS ingestion; the 7 new rules with ATT&CK mappings; updated synthetic data |
+| 3 ✅ | Windows, process and DNS ingestion; the 7 new rules with ATT&CK mappings; updated synthetic data |
 | 4 | Knowledge base ingestion (chunking, embeddings, hybrid search), the RAG assistant with validated citations, prompt-injection test suite, redaction |
 | 5 | Investigation workspace with reviewed AI findings, ATT&CK view, versioned reports, PDF export |
 | 6 | Evaluation set, runner and dashboard; security review; deployment updates; AWS guide |

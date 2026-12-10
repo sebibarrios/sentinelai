@@ -34,18 +34,35 @@ class EventOut(ORMModel):
     action: str
     outcome: EventOutcome
     username: str | None
-    src_ip: IPvAnyAddress
+    src_ip: IPvAnyAddress | None
     dst_ip: IPvAnyAddress | None
     dst_port: int | None
     protocol: str | None
     user_agent: str | None
     country: str | None
+    event_code: int | None
+    host: str | None
+    process_name: str | None
+    parent_process: str | None
+    command_line: str | None
+    service_name: str | None
+    query_name: str | None
+    query_type: str | None
+    response_code: str | None
+
+
+class TechniqueOut(BaseModel):
+    id: str
+    name: str
+    tactics: list[str]
+    url: str
 
 
 class AlertOut(ORMModel):
     id: uuid.UUID
     rule_id: str
     rule_name: str
+    attack_techniques: list[TechniqueOut]
     title: str
     severity: Severity
     status: AlertStatus
@@ -91,3 +108,4 @@ class RuleOut(BaseModel):
     name: str
     description: str
     severity: Severity
+    techniques: list["TechniqueOut"]

@@ -14,9 +14,10 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import INET, JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, INET, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, UUIDPrimaryKey, utcnow
@@ -64,6 +65,7 @@ class SecurityEvent(Base):
     __table_args__ = (
         Index("ix_security_events_src_ip_occurred_at", "src_ip", "occurred_at"),
         Index("ix_security_events_username_occurred_at", "username", "occurred_at"),
+        Index("ix_security_events_host_occurred_at", "host", "occurred_at"),
         CheckConstraint("dst_port BETWEEN 0 AND 65535", name="dst_port_range"),
     )
 
@@ -85,12 +87,22 @@ class SecurityEvent(Base):
         Enum(EventOutcome, name="event_outcome"), nullable=False
     )
     username: Mapped[str | None] = mapped_column(String(128))
-    src_ip: Mapped[str] = mapped_column(INET, nullable=False)
+    # Process and service events happen on a host and may have no source address.
+    src_ip: Mapped[str | None] = mapped_column(INET)
     dst_ip: Mapped[str | None] = mapped_column(INET)
     dst_port: Mapped[int | None] = mapped_column(Integer)
     protocol: Mapped[str | None] = mapped_column(String(16))
     user_agent: Mapped[str | None] = mapped_column(String(500))
     country: Mapped[str | None] = mapped_column(String(2))
+    event_code: Mapped[int | None] = mapped_column(Integer)  # Windows event ID
+    host: Mapped[str | None] = mapped_column(String(255))
+    process_name: Mapped[str | None] = mapped_column(String(520))
+    parent_process: Mapped[str | None] = mapped_column(String(520))
+    command_line: Mapped[str | None] = mapped_column(Text)
+    service_name: Mapped[str | None] = mapped_column(String(256))
+    query_name: Mapped[str | None] = mapped_column(String(253))
+    query_type: Mapped[str | None] = mapped_column(String(10))
+    response_code: Mapped[str | None] = mapped_column(String(16))
     raw: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
 
 
@@ -114,6 +126,10 @@ class Alert(UUIDPrimaryKey, Base):
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     event_count: Mapped[int] = mapped_column(Integer, nullable=False)
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    # MITRE ATT&CK technique IDs from the rule (verified mapping, not AI output).
+    techniques: Mapped[list[str]] = mapped_column(
+        ARRAY(String(16)), default=list, server_default="{}", nullable=False
+    )
     dedupe_key: Mapped[str] = mapped_column(String(300), nullable=False)
     upload_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("log_uploads.id", ondelete="CASCADE"), nullable=False
@@ -134,6 +150,15 @@ class Alert(UUIDPrimaryKey, Base):
 
         rule = RULES_BY_ID.get(self.rule_id)
         return rule.name if rule else self.rule_id
+
+    @property
+    def attack_techniques(self) -> list[dict[str, Any]]:
+        from app.attack import technique
+
+        return [
+            {"id": t.id, "name": t.name, "tactics": list(t.tactics), "url": t.url}
+            for t in map(technique, self.techniques)
+        ]
 
     @property
     def rule_description(self) -> str:

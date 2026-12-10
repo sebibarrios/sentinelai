@@ -22,9 +22,9 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.security import hash_password, verify_password
 from app.db.session import SessionLocal
-from app.ingest.synthetic import generate
+from app.ingest.synthetic import ALL_FIELDS, generate, generate_host_telemetry
 from app.models import Incident, LogUpload, SecurityEvent, User
-from app.models.enums import IncidentStatus, Role, Severity
+from app.models.enums import EventCategory, IncidentStatus, Role, Severity
 from app.schemas.incident import IncidentCreate, IncidentUpdate
 from app.services import incidents as svc
 from app.services.uploads import ingest_upload
@@ -208,6 +208,28 @@ def main() -> None:
                 max_rows=settings.max_upload_rows,
             )
             print(f"ingested {upload.rows_parsed} events -> {upload.alerts_created} alerts")
+
+        has_host_telemetry = db.scalar(
+            select(func.count())
+            .select_from(SecurityEvent)
+            .where(SecurityEvent.category == EventCategory.process)
+        )
+        if not has_host_telemetry:
+            # Windows process/service events, DNS and C2 traffic (added in v2), also for
+            # demo databases seeded before it existed.
+            host = generate_host_telemetry()
+            buf = io.StringIO()
+            writer = csv.DictWriter(buf, fieldnames=ALL_FIELDS)
+            writer.writeheader()
+            writer.writerows(host.rows)
+            upload = ingest_upload(
+                db,
+                filename="demo-windows-dns-24h.csv",
+                content=buf.getvalue().encode(),
+                user=users[Role.analyst],
+                max_rows=settings.max_upload_rows,
+            )
+            print(f"ingested {upload.rows_parsed} host events -> {upload.alerts_created} alerts")
 
         if os.environ.get("DEMO_KEEP_RECENT", "").lower() in {"1", "true", "yes"}:
             if fixed := repair_unset_times(db):

@@ -8,6 +8,15 @@ from datetime import timedelta
 
 from app.detection.base import AlertCandidate, Event, Rule, bursts, group_by
 from app.detection.blocklist import KNOWN_BAD_IPS
+from app.detection.host_rules import (
+    beaconing,
+    dga_domains,
+    dns_tunneling,
+    office_spawns_shell,
+    suspicious_powershell,
+    suspicious_service_install,
+    system_binary_abuse,
+)
 from app.models.enums import Severity
 
 BRUTE_FORCE_FAILURES = 5
@@ -187,20 +196,37 @@ def denied_burst(events: Sequence[Event]) -> list[AlertCandidate]:
 
 
 def known_bad_ip(events: Sequence[Event]) -> list[AlertCandidate]:
-    """One alert per blocklisted IP per UTC day, so a return visit raises a fresh alert."""
+    """Traffic from *or to* a blocklisted IP: inbound attacks and outbound connections to
+    known malware infrastructure (a compromised host calling home). One alert per
+    blocklisted IP per UTC day, so a return visit raises a fresh alert."""
+
+    def listed(e: Event) -> str | None:
+        if e.src_ip in KNOWN_BAD_IPS:
+            return e.src_ip
+        if e.dst_ip in KNOWN_BAD_IPS:
+            return e.dst_ip
+        return None
+
     alerts = []
     for (ip, day), group in group_by(
-        (e for e in events if e.src_ip in KNOWN_BAD_IPS),
-        lambda e: (e.src_ip, e.occurred_at.date()),
+        (e for e in events if listed(e)), lambda e: (listed(e), e.occurred_at.date())
     ).items():
+        outbound = [e for e in group if e.dst_ip == ip]
+        direction = "to" if len(outbound) > len(group) / 2 else "from"
+        internal = sorted({e.src_ip for e in outbound if e.src_ip})
         alerts.append(
             AlertCandidate(
                 rule_id="IOC-001",
-                title=f"Activity from known-bad IP {ip}",
+                title=f"Traffic {direction} known-bad IP {ip}",
                 severity=Severity.high,
                 events=group,
-                details={"events": len(group), "listed_reason": KNOWN_BAD_IPS[ip]},
-                src_ip=ip,
+                details={
+                    "events": len(group),
+                    "listed_reason": KNOWN_BAD_IPS[ip],
+                    "direction": "outbound" if direction == "to" else "inbound",
+                    **({"internal_hosts": internal[:10]} if internal else {}),
+                },
+                src_ip=internal[0] if direction == "to" and internal else ip,
                 dedupe_key=f"{ip}|{day.isoformat()}",
             )
         )
@@ -214,6 +240,7 @@ RULES: list[Rule] = [
         "Repeated failed logins for one account from one IP",
         Severity.high,
         brute_force,
+        techniques=("T1110.001",),
     ),
     Rule(
         "AUTH-002",
@@ -221,6 +248,7 @@ RULES: list[Rule] = [
         "One IP failing against many accounts",
         Severity.high,
         password_spray,
+        techniques=("T1110.003",),
     ),
     Rule(
         "AUTH-003",
@@ -228,6 +256,7 @@ RULES: list[Rule] = [
         "A successful login right after repeated failures",
         Severity.critical,
         success_after_failures,
+        techniques=("T1110", "T1078"),
     ),
     Rule(
         "AUTH-004",
@@ -235,6 +264,7 @@ RULES: list[Rule] = [
         "Successful login between 00:00 and 05:00 UTC",
         Severity.low,
         off_hours_login,
+        techniques=("T1078",),
     ),
     Rule(
         "AUTH-005",
@@ -242,6 +272,7 @@ RULES: list[Rule] = [
         "Successful login from an IP not seen for that user",
         Severity.medium,
         new_source_ip,
+        techniques=("T1078",),
     ),
     Rule(
         "NET-001",
@@ -249,6 +280,7 @@ RULES: list[Rule] = [
         "One source probing many ports on one host",
         Severity.high,
         port_scan,
+        techniques=("T1046",),
     ),
     Rule(
         "NET-002",
@@ -260,9 +292,70 @@ RULES: list[Rule] = [
     Rule(
         "IOC-001",
         "Known-bad IP",
-        "Source IP appears on the threat blocklist",
+        "Traffic from or to an IP on the threat blocklist",
         Severity.high,
         known_bad_ip,
     ),
 ]
+RULES.extend(
+    [
+        Rule(
+            "WIN-001",
+            "Suspicious PowerShell",
+            "PowerShell running encoded or downloaded code, or hiding while bypassing policy",
+            Severity.high,
+            suspicious_powershell,
+            techniques=("T1059.001",),
+        ),
+        Rule(
+            "WIN-002",
+            "Office app started a shell",
+            "Word, Excel, Outlook or another Office app starting a command shell or script host",
+            Severity.high,
+            office_spawns_shell,
+            techniques=("T1204.002", "T1059"),
+        ),
+        Rule(
+            "WIN-003",
+            "System binary abuse",
+            "Built-in Windows tools (certutil, bitsadmin, mshta, regsvr32, rundll32) used to "
+            "fetch or run code",
+            Severity.high,
+            system_binary_abuse,
+            techniques=("T1218", "T1105"),
+        ),
+        Rule(
+            "WIN-004",
+            "Suspicious service installed",
+            "A new service whose binary is in a user-writable folder or that runs a script",
+            Severity.high,
+            suspicious_service_install,
+            techniques=("T1543.003",),
+        ),
+        Rule(
+            "DNS-001",
+            "DNS tunneling",
+            "Many long or random-looking subdomain queries from one host to one domain",
+            Severity.medium,
+            dns_tunneling,
+            techniques=("T1071.004",),
+        ),
+        Rule(
+            "DNS-002",
+            "Generated domains",
+            "Many lookups of random-looking domains that don't exist (DGA malware)",
+            Severity.medium,
+            dga_domains,
+            techniques=("T1568.002",),
+        ),
+        Rule(
+            "NET-003",
+            "Beaconing",
+            "Connections to one destination at near-constant intervals",
+            Severity.high,
+            beaconing,
+            techniques=("T1071",),
+        ),
+    ]
+)
 RULES_BY_ID = {r.id: r for r in RULES}

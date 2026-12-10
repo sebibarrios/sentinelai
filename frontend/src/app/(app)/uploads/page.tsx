@@ -27,7 +27,9 @@ const ACCEPT = [".csv", ".json", ".ndjson", ".jsonl"];
 const MAX_MB = 10;
 
 function formatSize(bytes: number) {
-  return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return bytes < 1024 * 1024
+    ? `${Math.ceil(bytes / 1024)} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 export default function UploadsPage() {
@@ -39,16 +41,22 @@ export default function UploadsPage() {
     <>
       <PageHeader
         title="Log uploads"
-        description="Upload authentication and network logs. Detection rules run as soon as a file is parsed."
+        description="Upload security logs. Detection rules run as soon as a file is parsed."
       />
       {canUpload && <UploadCard />}
-      <section className="mt-6 rounded-lg border bg-panel" aria-labelledby="history-heading">
+      <section
+        className="mt-6 rounded-lg border bg-panel"
+        aria-labelledby="history-heading"
+      >
         <h2 id="history-heading" className="px-5 pb-2 pt-5 font-medium">
           Upload history
         </h2>
         {uploads.error ? (
           <div className="p-4">
-            <ErrorState error={uploads.error} onRetry={() => uploads.refetch()} />
+            <ErrorState
+              error={uploads.error}
+              onRetry={() => uploads.refetch()}
+            />
           </div>
         ) : uploads.isPending ? (
           <div className="flex flex-col gap-2 p-4" aria-busy>
@@ -67,27 +75,39 @@ export default function UploadsPage() {
               <TableRow>
                 <TableHead>File</TableHead>
                 <TableHead className="w-28 text-right">Events</TableHead>
-                <TableHead className="hidden w-28 text-right sm:table-cell">Rejected</TableHead>
+                <TableHead className="hidden w-28 text-right sm:table-cell">
+                  Rejected
+                </TableHead>
                 <TableHead className="w-24 text-right">Alerts</TableHead>
-                <TableHead className="hidden w-44 md:table-cell">Uploaded</TableHead>
+                <TableHead className="hidden w-44 md:table-cell">
+                  Uploaded
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {uploads.data.items.map((u) => (
                 <TableRow key={u.id}>
                   <TableCell>
-                    <span className="block max-w-[28ch] truncate font-medium" title={u.original_filename}>
+                    <span
+                      className="block max-w-[28ch] truncate font-medium"
+                      title={u.original_filename}
+                    >
                       {u.original_filename}
                     </span>
                     <span className="text-sm text-muted-foreground">
-                      {u.format.toUpperCase()}, {formatSize(u.size_bytes)}, by {u.uploaded_by.full_name}
+                      {u.format.toUpperCase()}, {formatSize(u.size_bytes)}, by{" "}
+                      {u.uploaded_by.full_name}
                     </span>
                   </TableCell>
-                  <TableCell className="text-right">{u.rows_parsed.toLocaleString()}</TableCell>
+                  <TableCell className="text-right">
+                    {u.rows_parsed.toLocaleString()}
+                  </TableCell>
                   <TableCell
                     className={cn(
                       "hidden text-right sm:table-cell",
-                      u.rows_rejected ? "text-sev-medium" : "text-muted-foreground",
+                      u.rows_rejected
+                        ? "text-sev-medium"
+                        : "text-muted-foreground",
                     )}
                   >
                     {u.rows_rejected.toLocaleString()}
@@ -113,7 +133,12 @@ export default function UploadsPage() {
           </Table>
         )}
         {uploads.data && (
-          <Pagination page={page} pageSize={10} total={uploads.data.total} onPage={setPage} />
+          <Pagination
+            page={page}
+            pageSize={10}
+            total={uploads.data.total}
+            onPage={setPage}
+          />
         )}
       </section>
     </>
@@ -153,7 +178,9 @@ function UploadCard() {
   }
 
   const serverError = upload.error instanceof ApiError ? upload.error : null;
-  const error = localError ?? (upload.error ? (serverError?.message ?? "Upload failed.") : null);
+  const error =
+    localError ??
+    (upload.error ? (serverError?.message ?? "Upload failed.") : null);
 
   return (
     <section className="flex flex-col gap-4">
@@ -177,7 +204,8 @@ function UploadCard() {
         <div>
           <p className="font-medium">Drop a log file here</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            CSV with a header row, a JSON array, or newline-delimited JSON. Up to {MAX_MB} MB.
+            CSV with a header row, a JSON array, or newline-delimited JSON. Up
+            to {MAX_MB} MB.
           </p>
         </div>
         <input
@@ -191,16 +219,25 @@ function UploadCard() {
             e.target.value = "";
           }}
         />
-        <Button onClick={() => input.current?.click()} disabled={upload.isPending}>
+        <Button
+          onClick={() => input.current?.click()}
+          disabled={upload.isPending}
+        >
           {upload.isPending ? "Uploading and analyzing…" : "Choose file"}
         </Button>
         <p className="text-xs text-muted-foreground">
-          Required columns: timestamp, category (auth or network), action, outcome, src_ip.
+          Sign-in, network, Windows process and service (event IDs 4624, 4625,
+          4688, 7045) and DNS logs. Every row needs a timestamp and a category
+          or Windows event ID; other required fields depend on the type, and
+          rows missing them are reported.
         </p>
       </div>
 
       {error && (
-        <div role="alert" className="rounded-lg border border-sev-critical/40 bg-sev-critical/5 p-4">
+        <div
+          role="alert"
+          className="rounded-lg border border-sev-critical/40 bg-sev-critical/5 p-4"
+        >
           <p className="font-medium text-sev-critical">{error}</p>
           {serverError?.details && serverError.details.length > 0 && (
             <ul className="mt-2 flex flex-col gap-1 text-sm text-muted-foreground">
@@ -228,15 +265,24 @@ function UploadResult({ upload }: { upload: Upload }) {
       <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
         <div>
           <dt className="text-sm text-muted-foreground">Rows read</dt>
-          <dd className="text-lg font-semibold">{upload.rows_total.toLocaleString()}</dd>
+          <dd className="text-lg font-semibold">
+            {upload.rows_total.toLocaleString()}
+          </dd>
         </div>
         <div>
           <dt className="text-sm text-muted-foreground">Events stored</dt>
-          <dd className="text-lg font-semibold">{upload.rows_parsed.toLocaleString()}</dd>
+          <dd className="text-lg font-semibold">
+            {upload.rows_parsed.toLocaleString()}
+          </dd>
         </div>
         <div>
           <dt className="text-sm text-muted-foreground">Rows rejected</dt>
-          <dd className={cn("text-lg font-semibold", upload.rows_rejected > 0 && "text-sev-medium")}>
+          <dd
+            className={cn(
+              "text-lg font-semibold",
+              upload.rows_rejected > 0 && "text-sev-medium",
+            )}
+          >
             {upload.rows_rejected.toLocaleString()}
           </dd>
         </div>
@@ -248,12 +294,16 @@ function UploadResult({ upload }: { upload: Upload }) {
       {upload.rejection_samples.length > 0 && (
         <div className="mt-4 border-t pt-4">
           <h3 className="mb-2 text-sm font-medium text-muted-foreground">
-            Rejected rows{upload.rows_rejected > upload.rejection_samples.length ? " (first 20)" : ""}
+            Rejected rows
+            {upload.rows_rejected > upload.rejection_samples.length
+              ? " (first 20)"
+              : ""}
           </h3>
           <ul className="flex flex-col gap-1 text-sm">
             {upload.rejection_samples.map((s) => (
               <li key={s.line}>
-                <span className="text-muted-foreground">Line {s.line}:</span> {s.reason}
+                <span className="text-muted-foreground">Line {s.line}:</span>{" "}
+                {s.reason}
               </li>
             ))}
           </ul>
@@ -261,7 +311,9 @@ function UploadResult({ upload }: { upload: Upload }) {
       )}
       {upload.alerts_created > 0 && (
         <Button asChild size="sm" className="mt-4">
-          <Link href={`/alerts?upload_id=${upload.id}&status=all`}>Review these alerts</Link>
+          <Link href={`/alerts?upload_id=${upload.id}&status=all`}>
+            Review these alerts
+          </Link>
         </Button>
       )}
     </div>

@@ -4,10 +4,17 @@ import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { EventsTable } from "@/components/evidence-table";
+import { EVENT_CATEGORIES } from "@/lib/types";
 import { Pagination } from "@/components/pagination";
 import { EmptyState, ErrorState, PageHeader } from "@/components/states";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/table";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useEvents, type EventFilters } from "@/hooks/use-security";
@@ -23,8 +30,14 @@ export default function EventsPage() {
     <EventsView
       key={params.toString()}
       initial={{
-        category: ["auth", "network"].includes(params.get("category") ?? "") ? params.get("category")! : ALL,
-        outcome: ["success", "failure", "allowed", "denied"].includes(params.get("outcome") ?? "")
+        category: EVENT_CATEGORIES.some(
+          (c) => c.value === params.get("category"),
+        )
+          ? params.get("category")!
+          : ALL,
+        outcome: ["success", "failure", "allowed", "denied"].includes(
+          params.get("outcome") ?? "",
+        )
           ? params.get("outcome")!
           : ALL,
         username: params.get("username") ?? "",
@@ -49,7 +62,8 @@ function EventsView({
   const ipValid = ipQuery === "" || IP_PATTERN.test(ipQuery);
 
   const { data, error, isPending, isPlaceholderData, refetch } = useEvents({
-    category: category === ALL ? undefined : (category as EventFilters["category"]),
+    category:
+      category === ALL ? undefined : (category as EventFilters["category"]),
     outcome: outcome === ALL ? undefined : (outcome as EventFilters["outcome"]),
     username: user || undefined,
     src_ip: ipValid && ipQuery ? ipQuery : undefined,
@@ -61,7 +75,7 @@ function EventsView({
     <>
       <PageHeader
         title="Security events"
-        description="Every normalized log event, newest first. Filter to follow an account or an address."
+        description="Every normalized log event (sign-ins, network, processes, services and DNS), newest first."
       />
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Input
@@ -92,13 +106,16 @@ function EventsView({
             setPage(1);
           }}
         >
-          <SelectTrigger aria-label="Filter by category">
+          <SelectTrigger aria-label="Filter by type">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All categories</SelectItem>
-            <SelectItem value="auth">Authentication</SelectItem>
-            <SelectItem value="network">Network</SelectItem>
+            <SelectItem value={ALL}>All types</SelectItem>
+            {EVENT_CATEGORIES.map((c) => (
+              <SelectItem key={c.value} value={c.value}>
+                {c.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
         <Select
@@ -142,7 +159,14 @@ function EventsView({
             <EventsTable events={data.items} />
           </div>
         )}
-        {data && <Pagination page={page} pageSize={PAGE_SIZE} total={data.total} onPage={setPage} />}
+        {data && (
+          <Pagination
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={data.total}
+            onPage={setPage}
+          />
+        )}
       </div>
     </>
   );

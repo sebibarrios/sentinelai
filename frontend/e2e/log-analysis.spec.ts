@@ -57,7 +57,7 @@ test("dashboard figures drill down into matching alerts and events", async ({ pa
   await page.goto("/dashboard");
   await page.getByRole("link", { name: "Blocked connections" }).click();
   await expect(page).toHaveURL(/category=network&outcome=denied/);
-  const outcomes = rows(page).locator("td:nth-child(2)");
+  const outcomes = rows(page).locator("td:nth-child(3)"); // time, type, outcome
   await expect(outcomes.first()).toBeVisible();
   for (const text of await outcomes.allInnerTexts()) expect(text).toBe("denied");
 });

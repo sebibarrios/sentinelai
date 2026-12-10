@@ -3,7 +3,7 @@
 [![CI](https://github.com/sebibarrios/sentinelai/actions/workflows/ci.yml/badge.svg)](https://github.com/sebibarrios/sentinelai/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/sebibarrios/sentinelai/actions/workflows/codeql.yml/badge.svg)](https://github.com/sebibarrios/sentinelai/actions/workflows/codeql.yml)
 
-A security operations platform for small teams: upload authentication and network logs, detect attacks with deterministic rules, investigate alerts down to the log lines that caused them, and manage incidents. An optional AI analyst explains alerts and drafts incident reports, and its output is always kept separate from verified findings.
+A security operations platform for small teams: upload sign-in, network, Windows and DNS logs, detect attacks with deterministic rules mapped to MITRE ATT&CK, investigate alerts down to the log lines that caused them, and manage incidents. An optional AI analyst explains alerts and drafts incident reports, and its output is always kept separate from verified findings.
 
 **Live demo: [sentinelai-sage.vercel.app](https://sentinelai-sage.vercel.app)**
 
@@ -18,21 +18,28 @@ The demo runs on free hosting, so the first request after a quiet period can tak
 
 ## What it does
 
-1. **Ingest.** Upload a CSV or NDJSON log file (up to 10 MB / 100,000 rows). Every row is validated, with bad rows reported line by line, and the import is all-or-nothing. A 100,000-row file is parsed, stored, and run through every detection rule in about 6 seconds.
-2. **Detect.** Eight rules flag what happened, each one a pure, unit-tested function:
+1. **Ingest.** Upload a CSV, JSON or NDJSON log file (up to 10 MB / 100,000 rows): sign-ins, network connections, Windows process and service events (event IDs 4624, 4625, 4688, 7045) and DNS queries. Column names from common exports are recognized (`EventID`, `NewProcessName`, `qname`...), outcomes are inferred where the event type implies them, and every row is validated, with bad rows reported line by line. The import is all-or-nothing. A 100,000-row file is parsed, stored, and run through every detection rule in about 8 seconds.
+2. **Detect.** Fifteen rules flag what happened, each one a pure, unit-tested function with a fixed MITRE ATT&CK mapping:
 
-   | Rule | Detects |
-   |---|---|
-   | AUTH-001 | Brute force against one account |
-   | AUTH-002 | Password spraying across accounts |
-   | AUTH-003 | Successful login right after failures (critical) |
-   | AUTH-004 | Off-hours login |
-   | AUTH-005 | Login from a new source IP |
-   | NET-001 | Port scan |
-   | NET-002 | Burst of denied connections |
-   | IOC-001 | Traffic from a known-bad IP |
+   | Rule | Detects | ATT&CK |
+   |---|---|---|
+   | AUTH-001 | Brute force against one account | T1110.001 |
+   | AUTH-002 | Password spraying across accounts | T1110.003 |
+   | AUTH-003 | Successful login right after failures (critical) | T1110, T1078 |
+   | AUTH-004 | Off-hours login | T1078 |
+   | AUTH-005 | Login from a new source IP | T1078 |
+   | WIN-001 | PowerShell running encoded or downloaded code (decodes `-EncodedCommand`) | T1059.001 |
+   | WIN-002 | An Office app starting a shell (macro-laden phishing documents) | T1204.002, T1059 |
+   | WIN-003 | certutil, bitsadmin, mshta, regsvr32 or rundll32 used to fetch or run code | T1218 / T1105 / T1197, per tool |
+   | WIN-004 | A service installed from a user-writable folder or running a script | T1543.003 |
+   | DNS-001 | DNS tunneling: many long, random-looking subdomains to one domain | T1071.004 |
+   | DNS-002 | Bursts of random-looking domains that don't exist (DGA malware) | T1568.002 |
+   | NET-001 | Port scan | T1046 |
+   | NET-002 | Burst of denied connections | — |
+   | NET-003 | Beaconing: connections at near-constant intervals | T1071 / T1071.001 |
+   | IOC-001 | Traffic from or to a known-bad IP | — |
 
-   Overlapping detections merge into one alert, and re-uploading the same data never creates duplicates.
+   Technique IDs come from MITRE's official ATT&CK data (v20.1, bundled), and a test fails if a rule uses an ID that doesn't exist. Every rule is also tested against look-alike benign activity (admin PowerShell scripts, `certutil -hashfile`, CDN hostnames, typos, irregular browsing). Overlapping detections merge into one alert, and re-uploading the same data never creates duplicates.
 3. **Investigate.** Every alert links to its evidence rows. Dashboard figures drill down to the matching alerts and events.
 4. **Respond.** Analysts promote alerts to incidents, assign owners, move them through open → investigating → contained → closed, and leave notes. Every change is recorded in the incident's history.
 
@@ -78,7 +85,7 @@ The browser only talks to the Next.js origin, which forwards `/api/*` to FastAPI
 
 ## Testing
 
-Every push runs lint, type checks, migration checks, **190 backend tests (97% coverage, 90% minimum)**, **23 browser tests** against a production build, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
+Every push runs lint, type checks, migration checks, **226 backend tests (97% coverage, 90% minimum)**, **24 browser tests** against a production build, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
 
 ```bash
 # Backend: unit + API tests against real PostgreSQL (needs a sentinelai_test database)

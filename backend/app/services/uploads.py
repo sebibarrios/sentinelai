@@ -16,12 +16,26 @@ from app.core.errors import AppError, Conflict
 from app.db.base import utcnow
 from app.detection.base import Event
 from app.detection.engine import run_rules
+from app.detection.rules import RULES_BY_ID
 from app.ingest.parser import ParseError, parse_log
 from app.models import Alert, AlertEvent, LogUpload, User
 from app.models.enums import UploadStatus
 
 MAX_EVIDENCE_PER_ALERT = 200
 
+
+# Fields added for Windows, process and DNS telemetry (same names in schema and table).
+NEW_EVENT_FIELDS = (
+    "event_code",
+    "host",
+    "process_name",
+    "parent_process",
+    "command_line",
+    "service_name",
+    "query_name",
+    "query_type",
+    "response_code",
+)
 
 _COPY_COLUMNS = (
     "id",
@@ -37,6 +51,7 @@ _COPY_COLUMNS = (
     "protocol",
     "user_agent",
     "country",
+    *NEW_EVENT_FIELDS,
     "raw",
 )
 
@@ -74,6 +89,7 @@ def _copy_events(db: Session, upload_id, rows) -> list[int]:
                     e.protocol,
                     e.user_agent,
                     e.country,
+                    *(getattr(e, f) for f in NEW_EVENT_FIELDS),
                     json.dumps(r.raw, default=str),
                 )
             )
@@ -147,6 +163,7 @@ def ingest_upload(
             dst_ip=r.event.dst_ip,
             dst_port=r.event.dst_port,
             country=r.event.country,
+            **{f: getattr(r.event, f) for f in NEW_EVENT_FIELDS},
         )
         for i, r in enumerate(parsed.rows)
     ]
@@ -167,6 +184,7 @@ def ingest_upload(
                 last_seen=c.last_seen,
                 event_count=len(c.events),
                 details=c.details,
+                techniques=list(c.techniques or RULES_BY_ID[c.rule_id].techniques),
                 dedupe_key=c.dedupe_key[:300],
                 upload_id=upload.id,
             )
