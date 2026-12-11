@@ -15,7 +15,11 @@ import io
 import json
 import logging
 import re
+import threading
+import time
 import uuid
+from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -259,6 +263,58 @@ def upload_document(
     )
 
 
+class TokenPacer:
+    """Keeps background embedding under a tokens-per-minute budget by waiting before a
+    batch that would exceed it. Free tiers reject bursts (HTTP 429) rather than queue
+    them, and a whole knowledge base embedded at once is exactly such a burst."""
+
+    WINDOW = 60.0
+
+    def __init__(
+        self,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ):
+        self._clock, self._sleep = clock, sleep
+        self._sent: deque[tuple[float, int]] = deque()
+        self._lock = threading.Lock()
+
+    def wait(self, tokens: int, budget: int) -> float:
+        """Block until `tokens` fit in the budget, record them, return seconds waited."""
+        waited = 0.0
+        with self._lock:
+            while True:
+                now = self._clock()
+                while self._sent and now - self._sent[0][0] >= self.WINDOW:
+                    self._sent.popleft()
+                used = sum(n for _, n in self._sent)
+                if not self._sent or used + tokens <= budget:
+                    self._sent.append((now, tokens))
+                    return waited
+                pause = self.WINDOW - (now - self._sent[0][0]) + 0.1
+                self._sleep(pause)
+                waited += pause
+
+
+pacer = TokenPacer()
+
+
+def _batches(chunks: list[DocumentChunk], budget: int) -> list[list[DocumentChunk]]:
+    """Up to EMBED_BATCH chunks per request, and at most half the per-minute budget."""
+    batches: list[list[DocumentChunk]] = []
+    current: list[DocumentChunk] = []
+    tokens = 0
+    for chunk in chunks:
+        if current and (len(current) >= EMBED_BATCH or tokens + chunk.token_count > budget // 2):
+            batches.append(current)
+            current, tokens = [], 0
+        current.append(chunk)
+        tokens += chunk.token_count
+    if current:
+        batches.append(current)
+    return batches
+
+
 @jobs.handler("knowledge.embed")
 def embed_document(db: Session, payload: dict) -> dict:
     doc = db.get(KnowledgeDocument, uuid.UUID(payload["document_id"]))
@@ -278,9 +334,12 @@ def embed_document(db: Session, payload: dict) -> dict:
         .where(DocumentChunk.document_id == doc.id, DocumentChunk.embedding.is_(None))
         .order_by(DocumentChunk.position)
     ).all()
-    for start in range(0, len(pending), EMBED_BATCH):
-        batch = pending[start : start + EMBED_BATCH]
-        vectors = embedder.embed([embedding_text(doc.title, c.heading, c.content) for c in batch])
+    budget = get_settings().embedding_tokens_per_minute
+    for batch in _batches(list(pending), budget):
+        texts = [embedding_text(doc.title, c.heading, c.content) for c in batch]
+        # Titles and headings are sent too, so count them; ~4 characters per token.
+        pacer.wait(sum(len(t) for t in texts) // 4 + 1, budget)
+        vectors = embedder.embed(texts)
         for chunk, vector in zip(batch, vectors, strict=True):
             chunk.embedding = vector
         db.commit()  # keep finished batches if a later one fails

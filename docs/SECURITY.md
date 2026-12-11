@@ -85,7 +85,7 @@ Three inputs are treated as hostile:
 
 ### Supply chain and process
 
-- **CI** runs lint, migration drift checks, 311 backend tests with a 90% coverage floor, 29 browser tests, and a Docker Compose smoke test on every push.
+- **CI** runs lint, migration drift checks, 315 backend tests with a 90% coverage floor, 29 browser tests, and a Docker Compose smoke test on every push.
 - **Logs** are structured JSON with a request ID on every line (also returned as `X-Request-ID`); query strings aren't logged. Detailed system status is admin-only; the public health check reports only up/down.
 - **CodeQL** scans Python and TypeScript on every push and weekly.
 - **Dependabot** opens weekly update PRs for pip, npm, GitHub Actions, and base images.

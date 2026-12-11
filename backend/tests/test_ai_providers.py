@@ -136,6 +136,46 @@ def test_embeddings_request_shortened_vectors_and_normalize_them_in_input_order(
     assert vectors == [[0.6, 0.8], [0.0, 1.0]]
 
 
+def test_gemini_embeddings_without_an_index_keep_response_order():
+    """Gemini's OpenAI-compatible endpoint leaves `index` empty; sorting by it crashed."""
+    body = {
+        "object": "list",
+        "model": "gemini-embedding-001",
+        "data": [
+            {"object": "embedding", "index": None, "embedding": [3.0, 4.0]},
+            {"object": "embedding", "embedding": [0.0, 2.0]},
+        ],
+    }
+    embedder = OpenAICompatibleEmbedder(
+        "k",
+        "gemini-embedding-001",
+        dimensions=2,
+        http_client=http(lambda r: httpx.Response(200, json=body)),
+    )
+    assert embedder.embed(["first", "second"]) == [[0.6, 0.8], [0.0, 1.0]]
+
+
+def test_embedding_failures_log_the_status_and_rate_limits_are_marked(caplog):
+    error = {
+        "error": {
+            "code": 429,
+            "message": "Resource has been exhausted (e.g. check quota).",
+            "status": "RESOURCE_EXHAUSTED",
+        }
+    }
+    embedder = OpenAICompatibleEmbedder(
+        "k",
+        "m",
+        dimensions=2,
+        http_client=http(lambda r: httpx.Response(429, json=error)),
+    )
+    with pytest.raises(AIUnavailable) as raised:
+        embedder.embed(["text"])
+    assert raised.value.rate_limited
+    assert "429" in caplog.text and "exhausted" in caplog.text
+    assert "k" not in caplog.text.split("exhausted")[0].split()  # the key is never logged
+
+
 def test_embeddings_of_the_wrong_size_are_refused():
     embedder = OpenAICompatibleEmbedder(
         "k",

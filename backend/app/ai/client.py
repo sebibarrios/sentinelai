@@ -24,6 +24,19 @@ T = TypeVar("T", bound=BaseModel)
 class AIUnavailable(Exception):
     """The AI service failed or returned something unusable."""
 
+    def __init__(self, message: str, *, rate_limited: bool = False):
+        super().__init__(message)
+        self.rate_limited = rate_limited  # the provider said "too many requests" (HTTP 429)
+
+
+def _describe(exc: Exception) -> tuple[str, bool]:
+    """A log line for a provider error: type, HTTP status and the provider's message.
+    The SDK's messages carry no credentials; they're trimmed anyway."""
+    status = getattr(exc, "status_code", None)
+    message = " ".join(str(getattr(exc, "message", None) or exc).split())[:300]
+    detail = f"{type(exc).__name__}" + (f" (HTTP {status})" if status else "")
+    return f"{detail}: {message}", status == 429
+
 
 @dataclass
 class Completion[T]:
@@ -81,8 +94,11 @@ class OpenAIClient:
                 store=False,  # don't retain log data on the provider side
             )
         except Exception as exc:  # network, auth, rate limit, refusal...
-            logger.warning("OpenAI request failed: %s", type(exc).__name__)
-            raise AIUnavailable("The AI service request failed. Try again shortly.") from exc
+            detail, limited = _describe(exc)
+            logger.warning("OpenAI request failed: %s", detail)
+            raise AIUnavailable(
+                "The AI service request failed. Try again shortly.", rate_limited=limited
+            ) from exc
 
         parsed = response.output_parsed
         if parsed is None:
@@ -123,8 +139,11 @@ class ChatCompletionsClient:
                 response_format=schema,  # structured outputs: the reply must match the schema
             )
         except Exception as exc:
-            logger.warning("%s request failed: %s", self._provider, type(exc).__name__)
-            raise AIUnavailable("The AI service request failed. Try again shortly.") from exc
+            detail, limited = _describe(exc)
+            logger.warning("%s request failed: %s", self._provider, detail)
+            raise AIUnavailable(
+                "The AI service request failed. Try again shortly.", rate_limited=limited
+            ) from exc
 
         message = response.choices[0].message if response.choices else None
         parsed = message.parsed if message else None
@@ -163,9 +182,17 @@ class OpenAICompatibleEmbedder:
                 model=self.model, input=texts, dimensions=self.dimensions
             )
         except Exception as exc:
-            logger.warning("Embedding request failed: %s", type(exc).__name__)
-            raise AIUnavailable("The embedding service request failed.") from exc
-        vectors = [item.embedding for item in sorted(response.data, key=lambda d: d.index)]
+            detail, limited = _describe(exc)
+            logger.warning("Embedding request failed: %s", detail)
+            raise AIUnavailable(
+                "The embedding service request failed.", rate_limited=limited
+            ) from exc
+        items = list(response.data)
+        # OpenAI numbers each result with the input's index; Gemini's compatible endpoint
+        # leaves it empty and returns results in input order.
+        if all(isinstance(getattr(item, "index", None), int) for item in items):
+            items.sort(key=lambda item: item.index)
+        vectors = [item.embedding for item in items]
         if len(vectors) != len(texts) or any(len(v) != self.dimensions for v in vectors):
             raise AIUnavailable("The embedding service returned vectors of the wrong shape.")
         # Shortened embeddings aren't unit length; normalize so scores are comparable.

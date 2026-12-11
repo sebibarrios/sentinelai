@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     # Minimum cosine similarity for a knowledge chunk to count as relevant to a question.
     rag_min_similarity: float = 0.55
     embedding_requests_per_day_site_wide: int = 600
+    # Background embedding is paced under this (free tiers limit tokens per minute).
+    embedding_tokens_per_minute: int = 20_000
     knowledge_searches_per_hour: int = 60  # per user
     ai_requests_per_hour: int = 20  # per user; cached answers don't count
     # Site-wide cap on new AI requests per 24 hours, so a public demo stays inside a

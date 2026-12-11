@@ -143,6 +143,31 @@ def test_embedding_job_embeds_every_chunk_and_resumes_after_a_failure(db, monkey
     assert all(d.embedding_model == embedder.model for d in db.scalars(select(KnowledgeDocument)))
 
 
+def test_embedding_is_paced_under_the_tokens_per_minute_budget():
+    clock = [0.0]
+    sleeps: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        clock[0] += seconds
+
+    pacer = knowledge.TokenPacer(clock=lambda: clock[0], sleep=sleep)
+    assert pacer.wait(600, budget=1000) == 0
+    clock[0] += 10
+    assert pacer.wait(300, budget=1000) == 0  # 900 of 1000 used this minute
+    waited = pacer.wait(600, budget=1000)  # would exceed: waits for the first to expire
+    assert waited == pytest.approx(50.1) and clock[0] == pytest.approx(60.1)
+    assert pacer.wait(2000, budget=1000) > 0  # oversized batch still goes, alone
+
+
+def test_batches_respect_count_and_token_limits():
+    chunks = [DocumentChunk(position=i, heading="", content="x", token_count=300) for i in range(7)]
+    sizes = [len(b) for b in knowledge._batches(chunks, budget=2000)]
+    assert sizes == [3, 3, 1]  # at most half the budget (1000 tokens) per request
+    many = [DocumentChunk(position=i, heading="", content="x", token_count=1) for i in range(40)]
+    assert [len(b) for b in knowledge._batches(many, budget=20_000)] == [16, 16, 8]
+
+
 def test_a_job_that_gives_up_shows_the_document_as_failed(db, monkeypatch, embedder, admin_client):
     def broken(_texts):
         raise AIUnavailable("The embedding service request failed.")
