@@ -13,6 +13,13 @@ API = "/api/v1"
 END = datetime.now(UTC).replace(microsecond=0)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_end(monkeypatch):
+    """Each test's data ends "now" when the test starts, not when the module was imported:
+    in a slow run, minutes can pass and push the oldest events out of the 24 h window."""
+    monkeypatch.setitem(globals(), "END", datetime.now(UTC).replace(microsecond=0))
+
+
 def sample_csv(seed: int = 7) -> bytes:
     log = generate(seed=seed, end=END)
     buf = io.StringIO()

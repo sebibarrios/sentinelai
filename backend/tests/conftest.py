@@ -40,6 +40,18 @@ def _migrate() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _no_embedding_pacing(monkeypatch):
+    """Tests never wait on the per-minute embedding budget (TokenPacer is tested directly)."""
+    from app.services import knowledge
+
+    class NoWait:
+        def wait(self, tokens: int, budget: int) -> float:
+            return 0.0
+
+    monkeypatch.setattr(knowledge, "pacer", NoWait())
+
+
+@pytest.fixture(autouse=True)
 def _clean_tables() -> Iterator[None]:
     yield
     tables = ", ".join(t.name for t in reversed(Base.metadata.sorted_tables))
