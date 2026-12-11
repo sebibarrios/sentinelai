@@ -72,6 +72,26 @@ def ai_requests_site_wide() -> Limit:
     )
 
 
+def embeddings_site_wide() -> Limit:
+    """Question embeddings (searches and assistant questions) per day, site-wide. When
+    used up, search quietly falls back to keywords only."""
+    return Limit(
+        "embed_site_wide",
+        get_settings().embedding_requests_per_day_site_wide,
+        timedelta(hours=24),
+        "The demo's daily embedding budget is used up.",
+    )
+
+
+def knowledge_searches_per_user() -> Limit:
+    return Limit(
+        "kb_search_user",
+        get_settings().knowledge_searches_per_hour,
+        timedelta(hours=1),
+        "Search limit reached. Try again later.",
+    )
+
+
 def password_change_failures_per_user() -> Limit:
     s = get_settings()
     return Limit(

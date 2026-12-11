@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     # Vectors are stored at this size (pgvector column); both providers can shorten theirs.
     embedding_dimensions: int = 768
+    # Minimum cosine similarity for a knowledge chunk to count as relevant to a question.
+    rag_min_similarity: float = 0.55
+    embedding_requests_per_day_site_wide: int = 600
+    knowledge_searches_per_hour: int = 60  # per user
     ai_requests_per_hour: int = 20  # per user; cached answers don't count
     # Site-wide cap on new AI requests per 24 hours, so a public demo stays inside a
     # provider's free tier no matter how many accounts visitors create.

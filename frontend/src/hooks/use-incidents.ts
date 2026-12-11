@@ -40,10 +40,11 @@ export function useIncidents(filters: IncidentFilters) {
   });
 }
 
-export function useIncident(id: string) {
+export function useIncident(id: string, enabled = true) {
   return useQuery({
     queryKey: ["incident", id],
     queryFn: () => api.get<IncidentDetail>(`/incidents/${id}`),
+    enabled: enabled && !!id,
   });
 }
 

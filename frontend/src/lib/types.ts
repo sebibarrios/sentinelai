@@ -279,3 +279,119 @@ export interface SystemStatus {
   };
   ai: { enabled: boolean; provider: string; model: string };
 }
+
+// --- Knowledge base and assistant ----------------------------------------------------
+
+export type DocumentStatus = "processing" | "ready" | "failed";
+
+export interface KnowledgeDocument {
+  id: string;
+  title: string;
+  source: "bundled" | "uploaded";
+  origin: string;
+  status: DocumentStatus;
+  error: string | null;
+  char_count: number;
+  chunk_count: number;
+  embedded_chunks: number;
+  redacted_count: number;
+  embedding_model: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KnowledgeChunk {
+  id: number;
+  position: number;
+  heading: string;
+  content: string;
+  token_count: number;
+  embedded: boolean;
+}
+
+export interface KnowledgeDocumentDetail extends KnowledgeDocument {
+  chunks: KnowledgeChunk[];
+}
+
+export interface SearchHit {
+  chunk_id: number;
+  document_id: string;
+  document_title: string;
+  heading: string;
+  content: string;
+  score: number;
+  similarity: number | null;
+  keyword_terms: string[];
+}
+
+export interface SearchResult {
+  query: string;
+  mode: "hybrid" | "keyword_only";
+  min_similarity: number;
+  hits: SearchHit[];
+}
+
+export type SourceKind = "knowledge" | "incident" | "note" | "alert" | "event";
+
+export interface AssistantSource {
+  id: string;
+  kind: SourceKind;
+  title: string;
+  excerpt: string;
+  document_id?: string;
+  chunk_id?: number;
+  similarity?: number | null;
+  keyword_terms?: string[];
+  incident_id?: string;
+  alert_id?: string;
+  event_id?: number;
+}
+
+export type Grounding =
+  | "grounded"
+  | "partially_grounded"
+  | "ungrounded"
+  | "insufficient_evidence"
+  | "withheld";
+
+export interface AssistantChecks {
+  support?: "supported" | "partial" | "insufficient";
+  grounding?: Grounding;
+  leak_blocked?: boolean;
+  cited?: string[];
+  invalid_citations?: string[];
+  uncited_statements?: number;
+  links_removed?: number;
+  missing_evidence?: string[];
+  redacted?: number;
+  retrieval?: "hybrid" | "keyword_only" | "none";
+}
+
+export interface AssistantMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  sources: AssistantSource[];
+  checks: AssistantChecks;
+  model_called: boolean;
+  model: string | null;
+  prompt_version: string | null;
+  tokens_in: number | null;
+  tokens_out: number | null;
+  latency_ms: number | null;
+  created_at: string;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  incident_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConversationDetail extends Conversation {
+  incident_reference: string | null;
+  incident_title: string | null;
+  messages: AssistantMessage[];
+}

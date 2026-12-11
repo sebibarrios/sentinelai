@@ -12,7 +12,7 @@ import json
 import re
 
 from app.ai.client import Completion
-from app.ai.schemas import AlertExplanation, IncidentReport
+from app.ai.schemas import AlertExplanation, AssistantAnswer, IncidentReport
 
 FIXTURE_MODEL = "offline-fixture (not a real model)"
 INVENTED_INDICATOR = "192.0.2.254"
@@ -32,9 +32,27 @@ class FixtureAIClient:
             parsed = self._explain(data)
         elif schema is IncidentReport:
             parsed = self._report(data)
-        else:  # pragma: no cover - only two schemas exist
+        elif schema is AssistantAnswer:
+            parsed = self._answer(data)
+        else:  # pragma: no cover - only these schemas exist
             raise ValueError(f"No fixture for {schema.__name__}")
         return Completion(parsed=parsed, model=self.model, tokens_in=0, tokens_out=0)
+
+    @staticmethod
+    def _answer(data: dict) -> AssistantAnswer:
+        """Cites the first sources by ID, so citation checks and the UI can be exercised."""
+        sources = data.get("sources", [])[:3]
+        if not sources:
+            return AssistantAnswer(
+                answer="[Offline fixture] The sources don't cover this question.",
+                support="insufficient",
+                missing_evidence=["A document covering this topic"],
+            )
+        lines = ["[Offline fixture] Relevant sources for this question:"]
+        for source in sources:
+            label = source.get("title") or source.get("type", "source")
+            lines.append(f"- {label} is relevant here. [{source['id']}]")
+        return AssistantAnswer(answer="\n".join(lines), support="supported", missing_evidence=[])
 
     @staticmethod
     def _explain(data: dict) -> AlertExplanation:

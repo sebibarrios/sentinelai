@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import {
   Activity,
+  BookOpen,
+  Bot,
   FileUp,
   FolderKanban,
   LayoutDashboard,
@@ -33,7 +35,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/table";
-import { isUnauthorized, useLogout, useMe } from "@/hooks/use-auth";
+import { isUnauthorized, ROLE_LEVEL, useLogout, useMe } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import { capitalize, cn } from "@/lib/utils";
 import type { Role } from "@/lib/types";
@@ -50,8 +52,7 @@ interface NavGroup {
   items: NavItem[];
 }
 
-// Grouped by what an analyst is doing: watching, then responding. AI pages join as
-// they're built (v2 design, docs/V2-DESIGN.md).
+// Grouped by what an analyst is doing: watching, responding, then asking the AI.
 const NAV: NavGroup[] = [
   {
     label: "Monitor",
@@ -66,6 +67,13 @@ const NAV: NavGroup[] = [
     items: [
       { href: "/alerts", label: "Alerts", icon: Siren },
       { href: "/incidents", label: "Incidents", icon: FolderKanban },
+    ],
+  },
+  {
+    label: "AI",
+    items: [
+      { href: "/assistant", label: "AI assistant", icon: Bot, minRole: "analyst" },
+      { href: "/knowledge", label: "Knowledge base", icon: BookOpen },
     ],
   },
   {
@@ -105,7 +113,10 @@ function NavLinks({
   return (
     <ul className="flex flex-col gap-0.5">
       {items
-        .filter((item) => !item.minRole || role === item.minRole)
+        .filter(
+          (item) =>
+            !item.minRole || (!!role && ROLE_LEVEL[role] >= ROLE_LEVEL[item.minRole]),
+        )
         .map(({ href, label, icon: Icon }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`);
           return (

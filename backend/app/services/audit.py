@@ -35,6 +35,10 @@ class Action(StrEnum):
     upload_ingested = "upload.ingested"
     upload_rejected = "upload.rejected"
     ai_generated = "ai.generated"
+    assistant_answered = "ai.assistant_answered"
+    knowledge_added = "knowledge.added"
+    knowledge_rejected = "knowledge.rejected"
+    knowledge_deleted = "knowledge.deleted"
 
 
 def record(

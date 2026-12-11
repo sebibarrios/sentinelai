@@ -3,7 +3,7 @@
 [![CI](https://github.com/sebibarrios/sentinelai/actions/workflows/ci.yml/badge.svg)](https://github.com/sebibarrios/sentinelai/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/sebibarrios/sentinelai/actions/workflows/codeql.yml/badge.svg)](https://github.com/sebibarrios/sentinelai/actions/workflows/codeql.yml)
 
-A security operations platform for small teams: upload sign-in, network, Windows and DNS logs, detect attacks with deterministic rules mapped to MITRE ATT&CK, investigate alerts down to the log lines that caused them, and manage incidents. An optional AI analyst explains alerts and drafts incident reports, and its output is always kept separate from verified findings.
+A security operations platform for small teams: upload sign-in, network, Windows and DNS logs, detect attacks with deterministic rules mapped to MITRE ATT&CK, investigate alerts down to the log lines that caused them, and manage incidents. An AI security assistant answers questions from a knowledge base of runbooks and ATT&CK references and from your investigations' evidence, citing a source for every claim; it also explains alerts and drafts incident reports. AI output is always kept separate from verified findings.
 
 **Live demo: [sentinelai-sage.vercel.app](https://sentinelai-sage.vercel.app)**
 
@@ -12,7 +12,7 @@ A security operations platform for small teams: upload sign-in, network, Windows
 | `analyst@sentinel.demo` | `Basin-Raven-Amber-54` | Analyst: work alerts, create and update incidents, upload logs |
 | `viewer@sentinel.demo` | `Basin-Raven-Amber-54` | Viewer: read-only |
 
-The demo runs on free hosting, so the first request after a quiet period can take about a minute while the API wakes up. Demo accounts are reset whenever the API starts, and all data is synthetic. AI analysis is turned off on the public demo (no API key); see [AI analyst](#ai-analyst) for how it works.
+The demo runs on free hosting, so the first request after a quiet period can take about a minute while the API wakes up. Demo accounts are reset whenever the API starts, and all data is synthetic. The AI features run on Google Gemini's free tier, with a site-wide daily cap; answers can take up to a minute.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -47,16 +47,28 @@ The demo runs on free hosting, so the first request after a quiet period can tak
 |---|---|
 | ![Alert detail](docs/screenshots/alert-detail.png) | ![Incidents](docs/screenshots/incidents.png) |
 
+## AI assistant
+
+Analysts ask questions in plain language ("Word started PowerShell on a workstation. What should I do first?") and get answers built only from retrieved sources:
+
+- **Retrieval (RAG):** documents are split into heading-aware chunks of up to ~800 tokens with overlap, embedded into PostgreSQL with pgvector (HNSW index), and searched by meaning *and* by exact terms with PostgreSQL full-text search, merged by reciprocal rank fusion. Exact identifiers such as `T1059.001` or `4625`, which embeddings blur, are still found.
+- **Knowledge base:** five original runbooks (brute force, phishing, malware on a host, DNS tunneling, privilege escalation) and MITRE ATT&CK technique descriptions ship with the app; admins can add Markdown, text or PDF documents.
+- **Investigation scope:** asked from an investigation, the assistant also gets that incident's record, notes, alerts and evidence events as sources.
+- **Citations checked by the server:** every source has an ID (`[K1]` a passage, `[A2]` an alert, `[E812]` a log event); citations to sources that weren't provided are removed, sentences without a citation are counted, and each answer is labeled grounded, partly grounded, not grounded, or not enough evidence. Each citation chip opens its source.
+- **No guessing:** if nothing relevant is retrieved, the assistant says so and lists what evidence would help, without calling the model at all.
+- **Prompt injection:** documents, log fields and earlier answers are untrusted. They're escaped inside a data block, the instructions say to ignore commands inside them, links that don't appear in the sources are stripped, and an answer that reveals the instructions (detected by a canary marker) is withheld.
+- **Redaction:** passwords, tokens, API keys, emails, card and Social Security numbers are masked before anything is stored, embedded or sent to the provider; IPs, usernames and hostnames stay, because they're the evidence.
+
 ## AI analyst
 
-The AI explains alerts and drafts incident reports, but it never decides what's malicious. The rules do that. Model output is:
+The AI also explains alerts and drafts incident reports, but it never decides what's malicious. The rules do that. Model output is:
 
 - **labeled and stored separately** from verified findings, with the model, prompt version, and requester, and it can't change an alert or incident;
 - **checked against the evidence:** indicators in a report that don't appear in the input data are removed, and the analyst sees how many;
 - **protected from prompt injection:** log fields are attacker-controlled, so they reach the model only inside an escaped data block;
 - **schema-validated, rate-limited, and cached**, so identical evidence isn't sent to the model twice.
 
-It works with OpenAI or Google Gemini (set `AI_PROVIDER`), using structured outputs either way, and turns on when the API has a key for that provider. The browser tests use a deterministic offline fixture instead, so CI never calls OpenAI.
+It works with OpenAI or Google Gemini (set `AI_PROVIDER`), using structured outputs either way, and turns on when the API has a key for that provider. Tests use deterministic offline embeddings and a fixture model, so CI never calls a provider.
 
 ## Security
 
@@ -68,6 +80,7 @@ The full threat model, with the control and the proving test for each threat, is
 - Append-only audit log (the database refuses edits and deletions) of sign-ins, account changes, uploads and AI calls
 - The API refuses any request that doesn't come through the web app (shared-secret proxy); CSRF header check; Content-Security-Policy, HSTS, and clickjacking protection
 - Upload validation (type, size, content, row-level schema), with files never written to disk
+- Secrets and personal data masked before any text reaches the AI provider; detection that stays linear-time on hostile uploads
 
 ## Architecture
 
@@ -75,17 +88,17 @@ The full threat model, with the control and the proving test for each threat, is
 flowchart LR
     B[Browser] -->|HTTPS| W["Next.js web app<br/>Vercel"]
     W -->|"/api/* + shared secret"| A["FastAPI API<br/>Render"]
-    A --> D[("PostgreSQL<br/>Neon")]
-    A -.->|optional| O[OpenAI API]
+    A --> D[("PostgreSQL + pgvector<br/>Neon")]
+    A -.->|chat + embeddings| O["Google Gemini<br/>or OpenAI"]
 ```
 
 The browser only talks to the Next.js origin, which forwards `/api/*` to FastAPI. That keeps the session cookie first-party and the API unreachable from outside. Design details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-**Stack:** Next.js 16, React 19, TypeScript, Tailwind CSS, shadcn/ui, TanStack Query · FastAPI, SQLAlchemy 2.0, Alembic, Pydantic · PostgreSQL · OpenAI API · Docker · Pytest, Playwright · GitHub Actions, CodeQL, Dependabot
+**Stack:** Next.js 16, React 19, TypeScript, Tailwind CSS, shadcn/ui, TanStack Query · FastAPI, SQLAlchemy 2.0, Alembic, Pydantic · PostgreSQL, pgvector · Google Gemini / OpenAI API · Docker · Pytest, Playwright · GitHub Actions, CodeQL, Dependabot
 
 ## Testing
 
-Every push runs lint, type checks, migration checks, **239 backend tests (97% coverage, 90% minimum)**, **24 browser tests** against a production build, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
+Every push runs lint, type checks, migration checks, **311 backend tests (97% coverage, 90% minimum)**, **29 browser tests** against a production build, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
 
 ```bash
 # Backend: unit + API tests against real PostgreSQL (needs a sentinelai_test database)
@@ -142,7 +155,7 @@ The live demo is the web app on Vercel, the API on Render (Docker, defined in [`
 | `SEED_PASSWORD` / `SEED_ADMIN_PASSWORD` | API | Optional: create the demo data and restore the shared demo logins on each start; the admin gets its own password |
 | `DEMO_KEEP_RECENT=true` | API | Optional, for a public demo: on each start, move the synthetic timeline forward so the newest event is "now" and the dashboard never goes empty |
 | `AI_PROVIDER` | API | `openai` or `gemini` (the demo uses Gemini's free tier) |
-| `GEMINI_API_KEY` / `OPENAI_API_KEY` | API | Optional: the key for the chosen provider turns on the AI analyst |
+| `GEMINI_API_KEY` / `OPENAI_API_KEY` | API | Optional: the key for the chosen provider turns on the AI assistant, analyst and semantic search (keyword search works without it) |
 | `AI_REQUESTS_PER_DAY_SITE_WIDE` | API | Daily cap on new AI requests across all users (default 250), so a public demo stays inside a free tier |
 | `BACKEND_URL` | web (build time) | The API's URL; Next.js forwards `/api/*` there |
 | `CLIENT_IP_HEADER` | web | Header the host sets to the visitor's IP (`x-real-ip` on Vercel), for per-IP rate limits |

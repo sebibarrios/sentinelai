@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Bot } from "lucide-react";
 import { toast } from "sonner";
 
 import { EditIncidentDialog } from "@/components/incidents/edit-incident-dialog";
@@ -76,7 +76,16 @@ function IncidentView({ incident }: { incident: IncidentDetail }) {
               {incident.reference}, opened by {incident.created_by.full_name}{" "}
               {formatRelative(incident.created_at)}
             </p>
-            {canEdit && <EditIncidentDialog incident={incident} />}
+            {canEdit && (
+              <div className="flex items-center gap-2">
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/assistant?incident=${incident.id}`}>
+                    <Bot /> Ask the assistant
+                  </Link>
+                </Button>
+                <EditIncidentDialog incident={incident} />
+              </div>
+            )}
           </div>
           <h1 className="mt-1 text-xl font-semibold tracking-tight">{incident.title}</h1>
           <div className="mt-3 flex items-center gap-3">

@@ -13,7 +13,7 @@ from app.core.headers import SecurityHeadersMiddleware
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.proxy_auth import RequireProxySecretMiddleware
 from app.db.session import SessionLocal
-from app.services import jobs
+from app.services import jobs, knowledge
 
 logger = logging.getLogger("sentinelai")
 
@@ -31,6 +31,15 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                 db.commit()
         except Exception:
             logger.warning("couldn't queue startup housekeeping; continuing", exc_info=True)
+        # Load or refresh the bundled runbooks and ATT&CK reference, and queue embedding
+        # for anything not yet embedded (e.g. after an AI key is added).
+        try:
+            with SessionLocal() as db:
+                result = knowledge.ensure_bundled(db)
+                db.commit()
+                logger.info("knowledge base ready", extra={"knowledge": result})
+        except Exception:
+            logger.warning("couldn't load the bundled knowledge base; continuing", exc_info=True)
         jobs.worker.start()
     yield
     if settings.jobs_worker_enabled:

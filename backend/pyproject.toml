@@ -16,6 +16,7 @@ dependencies = [
     "python-multipart>=0.0.9",
     "openai>=1.50",
     "pgvector>=0.3",
+    "pypdf>=5.1",
 ]
 
 [project.optional-dependencies]

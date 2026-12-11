@@ -1,7 +1,8 @@
 """AI analysis service: cache by evidence hash, rate-limit per user, ground the output.
 
 Flow for every request:
-1. Build the model input from verified data only (alert facts + evidence events).
+1. Build the model input from verified data only (alert facts + evidence events),
+   with secrets and personal data masked (app/ai/redact.py).
 2. Hash it (with the prompt version and model). Same input -> return the stored
    analysis instead of paying for another call.
 3. Enforce a per-user hourly limit on *new* model calls.
@@ -21,11 +22,12 @@ from sqlalchemy.orm import Session
 
 from app.ai import prompts
 from app.ai.client import AIClient, AIUnavailable
+from app.ai.redact import redact_data
 from app.ai.schemas import AlertExplanation, IncidentReport
 from app.core.config import get_settings
 from app.core.errors import ServiceUnavailable, TooManyRequests
 from app.db.base import utcnow
-from app.models import AiAnalysis, Alert, Incident, User
+from app.models import AiAnalysis, Alert, AssistantMessage, Incident, User
 from app.models.enums import AiKind, AiTarget
 from app.services import rate_limit
 from app.services.alerts import evidence_for
@@ -59,19 +61,26 @@ def _cached(db: Session, target_type: str, target_id, kind: str, input_hash: str
     )
 
 
-def _check_rate_limit(db: Session, user: User) -> None:
+def check_rate_limit(db: Session, user: User) -> None:
+    """Per-user hourly limit on new model calls (analyses and assistant answers together),
+    then the site-wide daily budget."""
     limit = get_settings().ai_requests_per_hour
-    recent = (
-        db.scalar(
-            select(func.count())
-            .select_from(AiAnalysis)
-            .where(
-                AiAnalysis.requested_by_id == user.id,
-                AiAnalysis.created_at >= utcnow() - timedelta(hours=1),
-            )
-        )
-        or 0
+    since = utcnow() - timedelta(hours=1)
+    analyses = db.scalar(
+        select(func.count())
+        .select_from(AiAnalysis)
+        .where(AiAnalysis.requested_by_id == user.id, AiAnalysis.created_at >= since)
     )
+    answers = db.scalar(
+        select(func.count())
+        .select_from(AssistantMessage)
+        .where(
+            AssistantMessage.user_id == user.id,
+            AssistantMessage.model_called.is_(True),
+            AssistantMessage.created_at >= since,
+        )
+    )
+    recent = (analyses or 0) + (answers or 0)
     if recent >= limit:
         raise TooManyRequests(f"AI request limit reached ({limit} per hour). Try again later.")
     # Then the site-wide daily budget, counted atomically before the (billable) call so
@@ -135,14 +144,15 @@ def explain_alert(
     db: Session, alert: Alert, user: User, client: AIClient | None
 ) -> tuple[AiAnalysis, bool]:
     client = _require(client)
-    data = prompts.alert_input(alert, evidence_for(db, alert))
+    # Secrets and personal data are masked before anything reaches the provider.
+    data, redacted = redact_data(prompts.alert_input(alert, evidence_for(db, alert)))
     version = prompts.ALERT_PROMPT_VERSION
     input_hash = _hash(data, version, client.model)
 
     if hit := _cached(db, "alert", alert.id, AiKind.alert_explanation.value, input_hash, version):
         return hit, True
 
-    _check_rate_limit(db, user)
+    check_rate_limit(db, user)
     try:
         completion = client.complete(
             instructions=prompts.ALERT_INSTRUCTIONS,
@@ -159,7 +169,7 @@ def explain_alert(
         kind=AiKind.alert_explanation,
         version=version,
         input_hash=input_hash,
-        output=completion.parsed.model_dump(),
+        output={**completion.parsed.model_dump(), "redacted_items": redacted},
         completion=completion,
         user=user,
     )
@@ -173,7 +183,9 @@ def incident_report(
     alerts = list(
         db.scalars(select(Alert).where(Alert.incident_id == incident.id).order_by(Alert.first_seen))
     )
-    data = prompts.incident_input(incident, alerts, {a.id: evidence_for(db, a) for a in alerts})
+    data, redacted = redact_data(
+        prompts.incident_input(incident, alerts, {a.id: evidence_for(db, a) for a in alerts})
+    )
     version = prompts.INCIDENT_PROMPT_VERSION
     input_hash = _hash(data, version, client.model)
 
@@ -182,7 +194,7 @@ def incident_report(
     ):
         return hit, True
 
-    _check_rate_limit(db, user)
+    check_rate_limit(db, user)
     try:
         completion = client.complete(
             instructions=prompts.INCIDENT_INSTRUCTIONS,
@@ -195,6 +207,7 @@ def incident_report(
     report, removed = _ground_indicators(completion.parsed, data)
     output = report.model_dump()
     output["ungrounded_indicators_removed"] = removed
+    output["redacted_items"] = redacted
 
     analysis = _store(
         db,

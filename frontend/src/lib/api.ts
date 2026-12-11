@@ -77,9 +77,14 @@ async function request<T>(
 }
 
 /** Multipart upload; the browser sets the Content-Type boundary itself. */
-async function upload<T>(path: string, file: File): Promise<T> {
+async function upload<T>(
+  path: string,
+  file: File,
+  fields?: Record<string, string>,
+): Promise<T> {
   const form = new FormData();
   form.append("file", file);
+  for (const [k, v] of Object.entries(fields ?? {})) if (v) form.append(k, v);
   const res = await fetch(buildUrl(path), {
     method: "POST",
     credentials: "same-origin",
@@ -109,4 +114,5 @@ export const api = {
   post: <T>(path: string, body?: unknown) =>
     request<T>("POST", path, body ?? {}),
   patch: <T>(path: string, body: unknown) => request<T>("PATCH", path, body),
+  delete: <T = void>(path: string) => request<T>("DELETE", path),
 };

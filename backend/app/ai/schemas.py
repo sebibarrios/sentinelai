@@ -48,3 +48,21 @@ class IncidentReport(BaseModel):
     recommendations: list[str]
     open_questions: list[str] = Field(description="What still needs to be verified")
     caveats: list[str]
+
+
+class AssistantAnswer(BaseModel):
+    answer: str = Field(
+        description=(
+            "The answer in short paragraphs or '- ' bullets. Every sentence that states a "
+            "fact ends with the IDs of the sources that support it, like [K2] or [E14][A1]."
+        )
+    )
+    support: Literal["supported", "partial", "insufficient"] = Field(
+        description=(
+            "supported: the sources answer the question; partial: they answer part of it; "
+            "insufficient: they don't contain the answer"
+        )
+    )
+    missing_evidence: list[str] = Field(
+        description="Up to 5 specific pieces of evidence that would answer what's unsupported"
+    )

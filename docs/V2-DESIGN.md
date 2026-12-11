@@ -40,7 +40,7 @@ New event categories `process`, `service` and `dns`, with fields `event_code`, `
 
 Existing rules got fixed ATT&CK mappings too (NET-002 and IOC-001 stay unmapped: a denied-connection burst or a blocklist hit doesn't by itself identify a technique). Mappings are checked against MITRE's official data, bundled in `backend/app/attack/` (Enterprise ATT&CK v20.1).
 
-### C. RAG security assistant
+### C. RAG security assistant ✅
 ```mermaid
 flowchart LR
     Q[Analyst question] --> R[Retrieve]
@@ -119,7 +119,7 @@ A versioned evaluation set (`backend/evals/`) of questions about the synthetic d
 | 1 ✅ | This design; pgvector in every environment; the provider switch (Gemini or OpenAI) for chat and embeddings; a site-wide AI budget |
 | 2 ✅ | Audit log, light/dark themes, new navigation, background job queue, deeper health check |
 | 3 ✅ | Windows, process and DNS ingestion; the 7 new rules with ATT&CK mappings; updated synthetic data. Rechecked: windowed detection made linear-time (it was a DoS vector), AI evidence now carries process, command-line and DNS fields |
-| 4 | Knowledge base ingestion (chunking, embeddings, hybrid search), the RAG assistant with validated citations, prompt-injection test suite, redaction |
+| 4 ✅ | Knowledge base ingestion (chunking, embeddings, hybrid search), the RAG assistant with validated citations, prompt-injection test suite, redaction |
 | 5 | Investigation workspace with reviewed AI findings, ATT&CK view, versioned reports, PDF export |
 | 6 | Evaluation set, runner and dashboard; security review; deployment updates; AWS guide |
 | 7 | Documentation, screenshots, resume bullets, interview walkthrough, demo script |

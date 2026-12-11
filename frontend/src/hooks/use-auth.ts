@@ -8,7 +8,7 @@ import { useQuery } from "@/lib/query";
 import { api, ApiError } from "@/lib/api";
 import type { Role, User } from "@/lib/types";
 
-const ROLE_LEVEL: Record<Role, number> = { viewer: 1, analyst: 2, admin: 3 };
+export const ROLE_LEVEL: Record<Role, number> = { viewer: 1, analyst: 2, admin: 3 };
 
 export function useMe() {
   return useQuery({
