@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-flash-latest"
     gemini_embedding_model: str = "gemini-embedding-001"
+    # How long Gemini "thinks" before answering: low keeps answers to seconds. Set to an
+    # empty string to use the model's default.
+    gemini_reasoning_effort: str = "low"
     # Vectors are stored at this size (pgvector column); both providers can shorten theirs.
     embedding_dimensions: int = 768
     # Minimum cosine similarity for a knowledge chunk to count as relevant to a question.

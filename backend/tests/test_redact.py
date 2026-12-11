@@ -76,3 +76,38 @@ def test_nested_data_is_redacted_and_counted_and_keys_kept():
     assert count == 2
     assert masked["events"][0]["src_ip"] == "10.0.0.5" and masked["count"] == 3
     assert "Secr3t!" not in str(masked) and "abc123" not in str(masked)
+
+
+# Long hostile inputs: every pattern must stay linear. Redaction runs on whole uploaded
+# documents (up to 300,000 characters) inside the request.
+HOSTILE = {
+    "email-like run with no domain": "a." * 150_000 + "@",
+    "digits and dashes": "1-" * 150_000,
+    "url-scheme-like run with no ://": "ab+" * 100_000,
+    "jwt prefixes": "-eyJ" * 75_000,
+    "repeated /user:": "/user:" * 50_000,
+    "repeated net user": "net user " * 33_000,
+    "repeated password=": "password=" * 33_000,
+    "private key header without end": "-----BEGIN RSA PRIVATE KEY-----" + "A" * 299_000,
+}
+
+
+@pytest.mark.parametrize("text", HOSTILE.values(), ids=HOSTILE.keys())
+def test_redaction_is_linear_on_hostile_documents(text):
+    import time
+
+    start = time.perf_counter()
+    redact(text)
+    assert time.perf_counter() - start < 2.0
+
+
+def test_bounded_patterns_still_catch_real_values():
+    text = (
+        "mail j.doe+soc@corp.example.com; db postgres://svc_app:S3cr3t!@db.internal:5432/x; "
+        "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P "
+        "and net use \\\\fs01 /user:CORP\\svc Passw0rd!"
+    )
+    out, n = redact(text)
+    for secret in ("j.doe+soc@corp.example.com", "S3cr3t!", "eyJhbGci", "Passw0rd!"):
+        assert secret not in out
+    assert n == 4

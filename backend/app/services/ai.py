@@ -61,9 +61,9 @@ def _cached(db: Session, target_type: str, target_id, kind: str, input_hash: str
     )
 
 
-def check_rate_limit(db: Session, user: User) -> None:
-    """Per-user hourly limit on new model calls (analyses and assistant answers together),
-    then the site-wide daily budget."""
+def check_user_limit(db: Session, user: User) -> None:
+    """Per-user hourly limit on new model calls (analyses and assistant answers together).
+    Counts only; reserves nothing, so it can run before any other spending."""
     limit = get_settings().ai_requests_per_hour
     since = utcnow() - timedelta(hours=1)
     analyses = db.scalar(
@@ -83,6 +83,11 @@ def check_rate_limit(db: Session, user: User) -> None:
     recent = (analyses or 0) + (answers or 0)
     if recent >= limit:
         raise TooManyRequests(f"AI request limit reached ({limit} per hour). Try again later.")
+
+
+def check_rate_limit(db: Session, user: User) -> None:
+    """The per-user hourly limit, then the site-wide daily budget."""
+    check_user_limit(db, user)
     # Then the site-wide daily budget, counted atomically before the (billable) call so
     # simultaneous requests can't overshoot it. Failed calls count too: they may still
     # have used tokens.

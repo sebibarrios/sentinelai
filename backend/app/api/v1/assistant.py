@@ -11,6 +11,7 @@ from app.models import Incident, User
 from app.schemas.knowledge import AskIn, AskOut, ConversationDetail, ConversationOut
 from app.services import assistant as svc
 from app.services import audit, knowledge
+from app.services.ai import check_user_limit
 from app.services.audit import Action
 from app.services.incidents import get_incident
 
@@ -26,6 +27,10 @@ def ask(
     client: AIClient | None = Depends(get_ai_client),
 ) -> dict:
     incident = get_incident(db, body.incident_id) if body.incident_id else None
+    if client is not None:
+        # Refuse a user who's out of AI requests before retrieval embeds the question,
+        # which spends the site-wide embedding budget.
+        check_user_limit(db, user)
     embedder = knowledge.query_embedder(db) if client is not None else None
     conversation, message = svc.ask(
         db,

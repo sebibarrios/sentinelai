@@ -10,6 +10,7 @@ import math
 import httpx
 import pytest
 
+import app.ai.client as client_module
 from app.ai import provider
 from app.ai.client import (
     AIUnavailable,
@@ -101,6 +102,78 @@ def test_gemini_failures_become_ai_unavailable(response):
     client = gemini_chat(lambda request: response)
     with pytest.raises(AIUnavailable):
         client.complete(instructions="x", user="y", schema=AlertExplanation)
+
+
+def test_gemini_is_asked_for_low_reasoning_effort():
+    client_module._NO_REASONING_EFFORT.clear()
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json=chat_body(json.dumps(EXPLANATION)))
+
+    client = ChatCompletionsClient(
+        "k",
+        "gemini-flash-latest",
+        base_url=provider.GEMINI_BASE_URL,
+        provider="Gemini",
+        reasoning_effort="low",
+        http_client=http(handler),
+    )
+    client.complete(instructions="x", user="y", schema=AlertExplanation)
+    assert seen[0]["reasoning_effort"] == "low"
+
+
+def test_a_model_that_rejects_reasoning_effort_is_retried_without_it(caplog):
+    seen = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        seen.append(body)
+        if "reasoning_effort" in body:
+            return httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "code": 400,
+                        "message": "reasoning_effort is not supported for this model",
+                        "status": "INVALID_ARGUMENT",
+                    }
+                },
+            )
+        return httpx.Response(200, json=chat_body(json.dumps(EXPLANATION)))
+
+    client = ChatCompletionsClient(
+        "k",
+        "gemini-flash-latest",
+        base_url=provider.GEMINI_BASE_URL,
+        provider="Gemini",
+        reasoning_effort="low",
+        http_client=http(handler),
+    )
+    assert client.complete(instructions="x", user="y", schema=AlertExplanation).parsed
+    # Remembered across clients (the app builds one per request).
+    again = ChatCompletionsClient(
+        "k",
+        "gemini-flash-latest",
+        base_url=provider.GEMINI_BASE_URL,
+        provider="Gemini",
+        reasoning_effort="low",
+        http_client=http(handler),
+    )
+    again.complete(instructions="x", user="y", schema=AlertExplanation)
+    assert ["reasoning_effort" in b for b in seen] == [True, False, False]
+    assert "reasoning_effort" in caplog.text
+    client_module._NO_REASONING_EFFORT.clear()
+
+
+def test_gemini_client_retries_at_most_once_with_a_bounded_timeout(settings, monkeypatch):
+    monkeypatch.setattr(settings, "ai_provider", "gemini")
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key-not-real")
+    client = provider.get_ai_client()
+    assert client._client.max_retries <= 1
+    # Worst case (timeout per attempt x attempts) stays under the web proxy's limit.
+    assert client._client.timeout * (client._client.max_retries + 1) <= 100
 
 
 def embeddings_body(vectors: list[list[float]], order: list[int]) -> dict:

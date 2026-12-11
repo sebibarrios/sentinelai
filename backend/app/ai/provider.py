@@ -35,7 +35,11 @@ def get_ai_client() -> AIClient | None:
         return None
     if settings.ai_provider == "gemini":
         return ChatCompletionsClient(
-            key, settings.gemini_model, base_url=GEMINI_BASE_URL, provider="Gemini"
+            key,
+            settings.gemini_model,
+            base_url=GEMINI_BASE_URL,
+            provider="Gemini",
+            reasoning_effort=settings.gemini_reasoning_effort,
         )
     return OpenAIClient(key, settings.openai_model)
 

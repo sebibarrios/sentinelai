@@ -14,6 +14,12 @@ from typing import Any
 
 _Pattern = tuple[str, re.Pattern[str], Callable[[re.Match[str]], str] | None]
 
+# Linear time on hostile input: a pattern that scans a run of characters may only start
+# at the beginning of that run (negative lookbehind for the same class), and scans that
+# can't succeed don't backtrack (possessive quantifiers). Otherwise a 300,000-character
+# document of "a.a.a.a..." makes the email pattern rescan the run from every position:
+# minutes of CPU (see test_redaction_is_linear_on_hostile_documents).
+
 
 def _keep_prefix(label: str) -> Callable[[re.Match[str]], str]:
     """Keep group 1 (e.g. 'password=') and mask the rest of the match."""
@@ -31,7 +37,13 @@ _PATTERNS: list[_Pattern] = [
         ),
         None,
     ),
-    ("token", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), None),
+    (
+        "token",
+        re.compile(
+            r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}+\.[A-Za-z0-9_-]{8,}+\.[A-Za-z0-9_-]{8,}+"
+        ),
+        None,
+    ),
     ("token", re.compile(r"(?i)(\bbearer\s+)[A-Za-z0-9._~+/-]{16,}=*"), _keep_prefix("token")),
     ("api_key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), None),
     ("api_key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), None),
@@ -69,7 +81,7 @@ _PATTERNS: list[_Pattern] = [
     ),
     (
         "password",
-        re.compile(r"(?i)(/user:\S+\s+)(?![/*])" + _QUOTED_OR_WORD),
+        re.compile(r"(?i)(/user:\S{1,256}+\s+)(?![/*])" + _QUOTED_OR_WORD),
         _keep_prefix("password"),
     ),
     # ConvertTo-SecureString "<password>" -AsPlainText
@@ -81,10 +93,14 @@ _PATTERNS: list[_Pattern] = [
     # user:password@host in URLs
     (
         "password",
-        re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s:/@]+:)[^\s@/]+(?=@)", re.I),
+        re.compile(r"((?<![a-z0-9+.-])[a-z][a-z0-9+.-]*+://[^\s:/@]++:)[^\s@/]++(?=@)", re.I),
         _keep_prefix("password"),
     ),
-    ("email", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), None),
+    (
+        "email",
+        re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]++@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}\b"),
+        None,
+    ),
     ("ssn", re.compile(r"\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b"), None),
 ]
 

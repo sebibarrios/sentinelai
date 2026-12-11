@@ -231,6 +231,34 @@ def test_hourly_limit_is_shared_with_other_ai_features(analyst_client, fake, kb,
     assert ask(analyst_client, "How do I contain a brute force attack?").status_code == 429
 
 
+def test_a_user_over_the_limit_spends_no_shared_embedding_budget(
+    db, analyst_client, fake, kb, monkeypatch
+):
+    """Retrieval embeds the question; that must not happen for a user who's out of AI
+    requests, or one user could spend the site-wide embedding budget for everyone."""
+    from app.models import RateLimitHit
+
+    monkeypatch.setattr(get_settings(), "ai_requests_per_hour", 1)
+    monkeypatch.setattr(knowledge, "get_embedding_client", lambda: HashingEmbedder(768))
+    assert ask(analyst_client, "How do I contain a brute force attack?").status_code == 200
+    spent = db.scalar(
+        select(func.count())
+        .select_from(RateLimitHit)
+        .where(RateLimitHit.scope == "embed_site_wide")
+    )
+    for _ in range(3):
+        assert ask(analyst_client, "How do I contain a brute force attack?").status_code == 429
+    db.expire_all()
+    assert (
+        db.scalar(
+            select(func.count())
+            .select_from(RateLimitHit)
+            .where(RateLimitHit.scope == "embed_site_wide")
+        )
+        == spent
+    )
+
+
 def test_conversations_are_private(client, make_user, login, analyst_client, fake, kb):
     conv_id = ask(analyst_client, "What is password spraying?").json()["conversation"]["id"]
     client.post(f"{API}/auth/logout")

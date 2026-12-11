@@ -61,7 +61,7 @@ class EmbeddingClient(Protocol):
         """Return one unit-length vector per text; raise AIUnavailable on failure."""
 
 
-def _sdk(api_key: str, base_url: str | None, timeout_s: float, http_client):
+def _sdk(api_key: str, base_url: str | None, timeout_s: float, http_client, max_retries: int = 2):
     from openai import OpenAI
 
     # http_client is injectable so tests can exercise the real SDK without network.
@@ -69,7 +69,7 @@ def _sdk(api_key: str, base_url: str | None, timeout_s: float, http_client):
         api_key=api_key,
         base_url=base_url,
         timeout=timeout_s,
-        max_retries=2,
+        max_retries=max_retries,
         http_client=http_client,
     )
 
@@ -112,8 +112,20 @@ class OpenAIClient:
         )
 
 
+# Models that rejected reasoning_effort, so later requests (each builds a new client)
+# don't pay for the failed attempt again.
+_NO_REASONING_EFFORT: set[str] = set()
+
+
 class ChatCompletionsClient:
-    """Structured output through an OpenAI-compatible chat-completions endpoint."""
+    """Structured output through an OpenAI-compatible chat-completions endpoint.
+
+    Calls run inside a web request behind a proxy that gives up after about two minutes,
+    and a non-streaming reply sends nothing until it's finished. So each attempt is
+    capped (timeout_s) and retried at most once, and reasoning models are asked to think
+    briefly (reasoning_effort): these are short, evidence-bound answers, and Gemini's
+    default deep thinking made one take nearly two minutes.
+    """
 
     def __init__(
         self,
@@ -121,23 +133,48 @@ class ChatCompletionsClient:
         model: str,
         base_url: str,
         provider: str,
-        timeout_s: float = 60.0,
+        timeout_s: float = 45.0,
+        reasoning_effort: str | None = None,
         http_client=None,
     ):
-        self._client = _sdk(api_key, base_url, timeout_s, http_client)
+        self._client = _sdk(api_key, base_url, timeout_s, http_client, max_retries=1)
         self.model = model
         self._provider = provider
+        self._reasoning_effort = (
+            None if f"{base_url}|{model}" in _NO_REASONING_EFFORT else reasoning_effort or None
+        )
+        self._model_key = f"{base_url}|{model}"
+
+    def _parse(self, instructions: str, user: str, schema: type[T]):
+        extra = {"reasoning_effort": self._reasoning_effort} if self._reasoning_effort else {}
+        return self._client.chat.completions.parse(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": instructions},
+                {"role": "user", "content": user},
+            ],
+            response_format=schema,  # structured outputs: the reply must match the schema
+            **extra,
+        )
 
     def complete(self, *, instructions: str, user: str, schema: type[T]) -> Completion[T]:
+        from openai import BadRequestError
+
         try:
-            response = self._client.chat.completions.parse(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": instructions},
-                    {"role": "user", "content": user},
-                ],
-                response_format=schema,  # structured outputs: the reply must match the schema
-            )
+            try:
+                response = self._parse(instructions, user, schema)
+            except BadRequestError as exc:
+                if not self._reasoning_effort or "reasoning" not in str(exc).lower():
+                    raise
+                # This model doesn't take the setting: drop it for this client's lifetime.
+                logger.warning(
+                    "%s rejected reasoning_effort=%s; retrying without it",
+                    self._provider,
+                    self._reasoning_effort,
+                )
+                self._reasoning_effort = None
+                _NO_REASONING_EFFORT.add(self._model_key)
+                response = self._parse(instructions, user, schema)
         except Exception as exc:
             detail, limited = _describe(exc)
             logger.warning("%s request failed: %s", self._provider, detail)
