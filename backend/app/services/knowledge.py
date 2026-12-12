@@ -215,24 +215,29 @@ def add_document(
     return doc
 
 
-def _limit_pypdf() -> None:
-    import pypdf.filters
-
-    for name in (
-        "ZLIB_MAX_OUTPUT_LENGTH",
-        "LZW_MAX_OUTPUT_LENGTH",
-        "RUN_LENGTH_MAX_OUTPUT_LENGTH",
-        "MAX_ARRAY_BASED_STREAM_OUTPUT_LENGTH",
-        "MAX_DECLARED_STREAM_LENGTH",
-    ):
-        if hasattr(pypdf.filters, name):
-            setattr(pypdf.filters, name, min(getattr(pypdf.filters, name), PDF_DECOMPRESS_LIMIT))
+# pypdf's per-stream ceilings, lowered for the duration of one extraction (scoped to the
+# current context, so nothing else in the process is affected).
+PYPDF_LIMITS = {
+    "zlib_maximum_output_length": PDF_DECOMPRESS_LIMIT,
+    "lzw_maximum_output_length": PDF_DECOMPRESS_LIMIT,
+    "run_length_maximum_output_length": PDF_DECOMPRESS_LIMIT,
+    "brotli_maximum_output_length": PDF_DECOMPRESS_LIMIT,
+    "array_based_stream_maximum_output_length": PDF_DECOMPRESS_LIMIT,
+    "maximum_declared_stream_length": PDF_DECOMPRESS_LIMIT,
+    "jbig2_maximum_output_length": PDF_DECOMPRESS_LIMIT,
+}
 
 
 def _extract_pdf(data: bytes) -> str:
+    import pypdf
+
+    with pypdf.apply_configuration(**PYPDF_LIMITS):
+        return _extract_pdf_limited(data)
+
+
+def _extract_pdf_limited(data: bytes) -> str:
     from pypdf import PdfReader
 
-    _limit_pypdf()
     too_complex = DocumentRejected(
         "The PDF is too complex to read safely (its pages hold far more drawing or text "
         "instructions than a document needs). Export it as text or a simpler PDF."

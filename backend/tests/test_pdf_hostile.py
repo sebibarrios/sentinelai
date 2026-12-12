@@ -93,12 +93,22 @@ def test_many_moderately_heavy_pages_hit_the_document_limit():
     assert "too complex" in message
 
 
-def test_pypdf_decompression_ceiling_is_lowered(monkeypatch):
-    import pypdf.filters
+def test_pypdf_ceilings_are_lowered_only_during_extraction(monkeypatch):
+    import pypdf
 
+    seen = []
+    real = knowledge._extract_pdf_limited
+
+    def spy(data):
+        seen.append(pypdf.get_configuration())
+        return real(data)
+
+    monkeypatch.setattr(knowledge, "_extract_pdf_limited", spy)
     knowledge._extract_pdf(pdf_with_pages([text_page("hello")]))
-    assert pypdf.filters.ZLIB_MAX_OUTPUT_LENGTH <= 10_000_000
-    assert pypdf.filters.LZW_MAX_OUTPUT_LENGTH <= 10_000_000
+    assert seen[0].zlib_maximum_output_length == knowledge.PDF_DECOMPRESS_LIMIT
+    assert seen[0].lzw_maximum_output_length == knowledge.PDF_DECOMPRESS_LIMIT
+    # Restored afterwards: other code in the process keeps pypdf's defaults.
+    assert pypdf.get_configuration().zlib_maximum_output_length > knowledge.PDF_DECOMPRESS_LIMIT
 
 
 def test_extraction_stops_when_its_time_budget_is_spent(monkeypatch):

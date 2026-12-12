@@ -16,7 +16,7 @@ dependencies = [
     "python-multipart>=0.0.9",
     "openai>=1.50",
     "pgvector>=0.3",
-    "pypdf>=5.1",
+    "pypdf>=7.3,<8",  # 7 replaced module-level limits with apply_configuration
 ]
 
 [project.optional-dependencies]
