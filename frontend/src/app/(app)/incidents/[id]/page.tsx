@@ -1,13 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Bot } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 import { EditIncidentDialog } from "@/components/incidents/edit-incident-dialog";
 import { IncidentAiReport, LinkedAlerts } from "@/components/incidents/incident-intel";
+import { AssistantPanel } from "@/components/investigation/assistant-panel";
+import { AttackView } from "@/components/investigation/attack-view";
+import { FindingsPanel } from "@/components/investigation/findings";
+import { ReportsTab } from "@/components/investigation/reports-tab";
+import { InvestigationTimeline } from "@/components/investigation/timeline";
+import { WorkspaceTabs } from "@/components/investigation/workspace-tabs";
 import { SeverityBadge, StatusBadge } from "@/components/severity";
 import { ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -23,6 +29,7 @@ import {
   useUpdateIncident,
   type IncidentInput,
 } from "@/hooks/use-incidents";
+import { useFindings, useReports, useTechniques, useTimeline } from "@/hooks/use-investigation";
 import { ApiError } from "@/lib/api";
 import { INCIDENT_STATUSES, SEVERITIES, type HistoryEntry, type IncidentDetail } from "@/lib/types";
 import { capitalize, formatDateTime, formatRelative } from "@/lib/utils";
@@ -76,16 +83,7 @@ function IncidentView({ incident }: { incident: IncidentDetail }) {
               {incident.reference}, opened by {incident.created_by.full_name}{" "}
               {formatRelative(incident.created_at)}
             </p>
-            {canEdit && (
-              <div className="flex items-center gap-2">
-                <Button asChild variant="outline" size="sm">
-                  <Link href={`/assistant?incident=${incident.id}`}>
-                    <Bot /> Ask the assistant
-                  </Link>
-                </Button>
-                <EditIncidentDialog incident={incident} />
-              </div>
-            )}
+            {canEdit && <EditIncidentDialog incident={incident} />}
           </div>
           <h1 className="mt-1 text-xl font-semibold tracking-tight">{incident.title}</h1>
           <div className="mt-3 flex items-center gap-3">
@@ -94,16 +92,9 @@ function IncidentView({ incident }: { incident: IncidentDetail }) {
           </div>
         </header>
 
-        <section className="rounded-lg border bg-panel p-5">
-          <h2 className="mb-2 font-medium">Description</h2>
-          <p className="max-w-[72ch] whitespace-pre-wrap text-muted-foreground">
-            {incident.description || "No description provided."}
-          </p>
-        </section>
-
-        <LinkedAlerts incidentId={incident.id} />
-        <IncidentAiReport incidentId={incident.id} canEdit={canEdit} />
-        <Notes incident={incident} canEdit={canEdit} />
+        <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+          <Workspace incident={incident} canEdit={canEdit} />
+        </Suspense>
       </div>
 
       <aside className="flex flex-col gap-6">
@@ -186,9 +177,62 @@ function IncidentView({ incident }: { incident: IncidentDetail }) {
             <dd className="text-right">{formatDateTime(incident.closed_at)}</dd>
           </dl>
         </section>
+        {canEdit && <AssistantPanel incidentId={incident.id} />}
         <History incidentId={incident.id} />
       </aside>
     </div>
+  );
+}
+
+/** Overview, evidence timeline, AI findings, ATT&CK and reports, as tabs. */
+function Workspace({ incident, canEdit }: { incident: IncidentDetail; canEdit: boolean }) {
+  const timeline = useTimeline(incident.id);
+  const findings = useFindings(incident.id);
+  const techniques = useTechniques(incident.id);
+  const reports = useReports(incident.id);
+  const pending = findings.data?.filter((f) => f.status === "proposed").length;
+
+  return (
+    <WorkspaceTabs
+      tabs={[
+        { id: "overview", label: "Overview" },
+        { id: "timeline", label: "Timeline", count: timeline.data?.total },
+        {
+          id: "findings",
+          label: "AI findings",
+          count: pending ? pending : findings.data?.length,
+          attention: !!pending,
+        },
+        { id: "attack", label: "ATT&CK", count: techniques.data?.length },
+        { id: "reports", label: "Reports", count: reports.data?.length },
+      ]}
+      render={(tab) => {
+        switch (tab) {
+          case "timeline":
+            return <InvestigationTimeline incidentId={incident.id} />;
+          case "findings":
+            return <FindingsPanel incidentId={incident.id} canEdit={canEdit} />;
+          case "attack":
+            return <AttackView incidentId={incident.id} />;
+          case "reports":
+            return <ReportsTab incidentId={incident.id} canEdit={canEdit} />;
+          default:
+            return (
+              <div className="flex flex-col gap-6">
+                <section className="rounded-lg border bg-panel p-5">
+                  <h2 className="mb-2 font-medium">Description</h2>
+                  <p className="max-w-[72ch] whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                    {incident.description || "No description provided."}
+                  </p>
+                </section>
+                <LinkedAlerts incidentId={incident.id} />
+                <IncidentAiReport incidentId={incident.id} canEdit={canEdit} />
+                <Notes incident={incident} canEdit={canEdit} />
+              </div>
+            );
+        }
+      }}
+    />
   );
 }
 
@@ -223,7 +267,7 @@ function Notes({ incident, canEdit }: { incident: IncidentDetail; canEdit: boole
                 <span className="font-medium text-foreground">{n.author.full_name}</span>,{" "}
                 {formatDateTime(n.created_at)}
               </p>
-              <p className="mt-1 max-w-[72ch] whitespace-pre-wrap">{n.body}</p>
+              <p className="mt-1 max-w-[72ch] whitespace-pre-wrap [overflow-wrap:anywhere]">{n.body}</p>
             </li>
           ))}
         </ol>
@@ -276,6 +320,19 @@ function describe(h: HistoryEntry): string {
       return "linked an alert";
     case "updated":
       return h.field === "description" ? "edited the description" : `changed ${h.field} from ${h.old_value} to ${h.new_value}`;
+    case "findings_proposed":
+      // new_value: "2 proposed by gemini-flash-latest"
+      return `requested AI findings (${h.new_value})`;
+    case "finding_accepted":
+      // field: "edited" or "as proposed"; new_value: the finding's title
+      return `${h.field === "edited" ? "edited and accepted" : "accepted"} the AI finding "${h.new_value}"`;
+    case "finding_rejected":
+      // old_value: the reason, if one was given
+      return `rejected the AI finding "${h.new_value}"${h.old_value ? `: ${h.old_value}` : ""}`;
+    case "report_created":
+      return `saved report ${h.new_value}`;
+    default:
+      return "made a change";
   }
 }
 

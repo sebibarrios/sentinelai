@@ -2,6 +2,7 @@
 
 from app.models.audit import AuditLog
 from app.models.incident import Incident, IncidentHistory, IncidentNote
+from app.models.investigation import AiFinding, ReportVersion
 from app.models.job import Job
 from app.models.knowledge import (
     AssistantConversation,
@@ -14,6 +15,8 @@ from app.models.security import AiAnalysis, Alert, AlertEvent, LogUpload, Securi
 from app.models.user import User
 
 __all__ = [
+    "AiFinding",
+    "ReportVersion",
     "AssistantConversation",
     "AssistantMessage",
     "DocumentChunk",

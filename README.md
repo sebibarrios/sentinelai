@@ -42,6 +42,12 @@ The demo runs on free hosting, so the first request after a quiet period can tak
    Technique IDs come from MITRE's official ATT&CK data (v20.1, bundled), and a test fails if a rule uses an ID that doesn't exist. Every rule is also tested against look-alike benign activity (admin PowerShell scripts, `certutil -hashfile`, CDN hostnames, typos, irregular browsing). Overlapping detections merge into one alert, and re-uploading the same data never creates duplicates.
 3. **Investigate.** Every alert links to its evidence rows. Dashboard figures drill down to the matching alerts and events.
 4. **Respond.** Analysts promote alerts to incidents, assign owners, move them through open → investigating → contained → closed, and leave notes. Every change is recorded in the incident's history.
+5. **Work the investigation.** Each incident is a workspace:
+   - a **timeline** of every log event behind its alerts, oldest first, with alert markers;
+   - **AI findings** that an analyst accepts, edits or rejects (see below);
+   - an **ATT&CK view** by tactic, labeling each technique as verified (from a detection rule), AI-accepted, or an AI suggestion, with the evidence and rationale behind it;
+   - the **assistant** in a side panel, scoped to the investigation;
+   - **versioned reports**: each saved version freezes the verified evidence, the accepted AI findings and the analyst's conclusion and remediation steps, in visibly separate sections, with secrets masked. The PDF is rendered from the saved version and carries its SHA-256 hash on every page, so a printout can be matched to what was reviewed.
 
 | Alert with its evidence | Incidents |
 |---|---|
@@ -58,6 +64,10 @@ Analysts ask questions in plain language ("Word started PowerShell on a workstat
 - **No guessing:** if nothing relevant is retrieved, the assistant says so and lists what evidence would help, without calling the model at all.
 - **Prompt injection:** documents, log fields and earlier answers are untrusted. They're escaped inside a data block, the instructions say to ignore commands inside them, links that don't appear in the sources are stripped, and an answer that reveals the instructions (detected by a canary marker) is withheld.
 - **Redaction:** passwords, tokens, API keys, emails, card and Social Security numbers are masked before anything is stored, embedded or sent to the provider; IPs, usernames and hostnames stay, because they're the evidence.
+
+## AI findings, reviewed by analysts
+
+From an investigation, the AI proposes up to five findings: a conclusion, its severity and confidence, the ATT&CK techniques it shows, and the evidence IDs behind it. Before a proposal is stored, the server drops evidence IDs that weren't in what it was given, ATT&CK IDs that don't exist in MITRE's data, findings left without evidence, duplicates, and any that quote the instructions, and it tells the analyst what it removed. Proposals stay suggestions until an analyst accepts one (as is or edited; the AI's original wording is kept for comparison) or rejects it with a reason. Each decision is recorded with who made it, only accepted findings reach reports, and the same evidence is never sent to the model twice.
 
 ## AI analyst
 
@@ -98,7 +108,7 @@ The browser only talks to the Next.js origin, which forwards `/api/*` to FastAPI
 
 ## Testing
 
-Every push runs lint, type checks, migration checks, **334 backend tests (97% coverage, 90% minimum)**, **29 browser tests** against a production build, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
+Every push runs lint, type checks, migration checks, **364 backend tests (97% coverage, 90% minimum)**, **32 browser tests** against a production build, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
 
 ```bash
 # Backend: unit + API tests against real PostgreSQL (needs a sentinelai_test database)

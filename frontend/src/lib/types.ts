@@ -70,7 +70,11 @@ export interface HistoryEntry {
     | "assigned"
     | "status_changed"
     | "note_added"
-    | "alert_linked";
+    | "alert_linked"
+    | "findings_proposed"
+    | "finding_accepted"
+    | "finding_rejected"
+    | "report_created";
   field: string | null;
   old_value: string | null;
   new_value: string | null;
@@ -394,4 +398,181 @@ export interface ConversationDetail extends Conversation {
   incident_reference: string | null;
   incident_title: string | null;
   messages: AssistantMessage[];
+}
+
+// --- Phase 5: investigation workspace ---------------------------------------------
+
+export type FindingStatus = "proposed" | "accepted" | "rejected" | "superseded";
+export type Confidence = "low" | "medium" | "high";
+
+export interface TimelineAlert {
+  id: string;
+  rule_id: string;
+  rule_name: string;
+  title: string;
+  severity: Severity;
+  first_seen: string;
+  last_seen: string;
+  event_count: number;
+}
+
+export interface TimelineResult {
+  events: { event: SecurityEvent; alert_ids: string[]; rule_ids: string[] }[];
+  alerts: TimelineAlert[];
+  total: number;
+  truncated: boolean;
+}
+
+export interface EvidenceRef {
+  ref: string;
+  kind: "incident" | "note" | "alert" | "event";
+  id: string | null;
+  label: string;
+}
+
+export interface Finding {
+  id: string;
+  status: FindingStatus;
+  title: string;
+  statement: string;
+  severity: Severity;
+  confidence: Confidence;
+  rationale: string;
+  techniques: string[];
+  evidence: EvidenceRef[];
+  proposed: { title: string; statement: string; severity: Severity; techniques: string[] };
+  edited: boolean;
+  model: string;
+  prompt_version: string;
+  created_at: string;
+  requested_by: UserBrief;
+  reviewed_by: UserBrief | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+}
+
+export interface FindingValidation {
+  proposed?: number;
+  kept?: number;
+  dropped_without_evidence?: number;
+  dropped_duplicates?: number;
+  leaks_blocked?: number;
+  evidence_removed?: string[];
+  techniques_removed?: string[];
+}
+
+export interface ProposeResult {
+  findings: Finding[];
+  validation: FindingValidation;
+  cached: boolean;
+}
+
+export interface InvestigationTechnique {
+  id: string;
+  name: string;
+  tactics: string[];
+  url: string;
+  basis: "verified" | "accepted" | "suggested";
+  verified: { alert_id: string; rule_id: string; rule_name: string; title: string; severity: Severity }[];
+  suggested: {
+    finding_id: string;
+    title: string;
+    status: FindingStatus;
+    confidence: Confidence;
+    rationale: string;
+    evidence: EvidenceRef[];
+  }[];
+}
+
+export interface ReportSummary {
+  id: string;
+  incident_id: string;
+  incident_reference: string;
+  incident_title: string;
+  version: number;
+  content_sha256: string;
+  created_by: UserBrief;
+  created_at: string;
+}
+
+export interface ReportTimelineRow {
+  time: string;
+  category: EventCategory;
+  action: string;
+  outcome: string;
+  rules: string[];
+  username?: string;
+  src_ip?: string;
+  dst_ip?: string;
+  dst_port?: number;
+  host?: string;
+  process_name?: string;
+  parent_process?: string;
+  command_line?: string;
+  service_name?: string;
+  query_name?: string;
+}
+
+export interface ReportContent {
+  version: number;
+  incident: {
+    reference: string;
+    title: string;
+    severity: Severity;
+    status: IncidentStatus;
+    opened_at: string;
+    closed_at: string | null;
+    assignee: string | null;
+    description: string;
+  };
+  generated: { at: string; by: string };
+  verified: {
+    alerts: {
+      rule_id: string;
+      rule_name: string;
+      title: string;
+      severity: Severity;
+      first_seen: string;
+      last_seen: string;
+      event_count: number;
+    }[];
+    timeline: ReportTimelineRow[];
+    timeline_total: number;
+    techniques: { id: string; name: string; tactics: string[]; rules: string[] }[];
+    entities: Record<"accounts" | "hosts" | "source_ips" | "destinations" | "domains", string[]>;
+  };
+  ai: {
+    findings: {
+      title: string;
+      statement: string;
+      severity: Severity;
+      confidence: Confidence;
+      techniques: string[];
+      evidence: string[];
+      rationale: string;
+      edited: boolean;
+      model: string;
+      accepted_by: string | null;
+      accepted_at: string | null;
+    }[];
+    techniques: { id: string; name: string; tactics: string[]; findings: string[] }[];
+    unreviewed: number;
+  };
+  analyst: {
+    conclusion: string;
+    remediation: string[];
+    author: string;
+    notes: { time: string; author: string; body: string }[];
+  };
+  masked_values: number;
+  attack_dataset: string;
+}
+
+export interface ReportDetail extends ReportSummary {
+  content: ReportContent;
+}
+
+export interface ReportDraft {
+  content: ReportContent;
+  prefill: { conclusion: string; remediation: string[]; version: number | null };
 }

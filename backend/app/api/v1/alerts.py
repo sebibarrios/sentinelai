@@ -10,7 +10,7 @@ from app.api.deps import Analyst, Viewer
 from app.db.session import get_db
 from app.detection.rules import RULES
 from app.models import Alert, User
-from app.models.enums import AlertStatus, Severity
+from app.models.enums import AiKind, AlertStatus, Severity
 from app.schemas.common import Page, PageParams
 from app.schemas.security import (
     AlertDetail,
@@ -82,7 +82,7 @@ def get_alert(alert_id: uuid.UUID, _: User = Viewer, db: Session = Depends(get_d
         "rule_description": alert.rule_description,
         "evidence": evidence,
         "evidence_truncated": alert.event_count > len(evidence),
-        "ai_analysis": svc.latest_analysis(db, "alert", alert.id),
+        "ai_analysis": svc.latest_analysis(db, "alert", alert.id, AiKind.alert_explanation.value),
     }
 
 

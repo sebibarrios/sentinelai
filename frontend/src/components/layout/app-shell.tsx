@@ -8,6 +8,7 @@ import {
   Activity,
   BookOpen,
   Bot,
+  FileText,
   FileUp,
   FolderKanban,
   LayoutDashboard,
@@ -67,6 +68,7 @@ const NAV: NavGroup[] = [
     items: [
       { href: "/alerts", label: "Alerts", icon: Siren },
       { href: "/incidents", label: "Incidents", icon: FolderKanban },
+      { href: "/reports", label: "Reports", icon: FileText },
     ],
   },
   {

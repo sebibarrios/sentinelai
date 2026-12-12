@@ -29,6 +29,10 @@ class HistoryAction(StrEnum):
     status_changed = "status_changed"
     note_added = "note_added"
     alert_linked = "alert_linked"
+    findings_proposed = "findings_proposed"
+    finding_accepted = "finding_accepted"
+    finding_rejected = "finding_rejected"
+    report_created = "report_created"
 
 
 SEVERITY_RANK = {Severity.low: 1, Severity.medium: 2, Severity.high: 3, Severity.critical: 4}
@@ -62,6 +66,19 @@ class AlertStatus(StrEnum):
     escalated = "escalated"  # promoted to an incident
 
 
+class FindingStatus(StrEnum):
+    proposed = "proposed"  # from the AI, waiting for an analyst
+    accepted = "accepted"  # an analyst accepted it (possibly edited): official
+    rejected = "rejected"
+    superseded = "superseded"  # replaced by a newer proposal before anyone reviewed it
+
+
+class Confidence(StrEnum):
+    low = "low"
+    medium = "medium"
+    high = "high"
+
+
 class AiTarget(StrEnum):
     alert = "alert"
     incident = "incident"
@@ -70,6 +87,7 @@ class AiTarget(StrEnum):
 class AiKind(StrEnum):
     alert_explanation = "alert_explanation"
     incident_report = "incident_report"
+    findings = "findings"
 
 
 class JobStatus(StrEnum):

@@ -51,7 +51,8 @@ test("asking from an investigation uses its record as a source", async ({ page }
   await page.goto("/incidents");
   await page.locator("tbody tr a").first().click();
   await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}$/);
-  await page.getByRole("link", { name: "Ask the assistant" }).click();
+  // The side panel links to the full assistant view, scoped to this investigation.
+  await page.getByRole("link", { name: "Open full view" }).click();
   await expect(page.getByText(/Asking about/)).toBeVisible();
 
   await page.getByRole("button", { name: "Summarize what happened in this investigation." }).click();

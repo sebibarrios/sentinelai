@@ -122,85 +122,94 @@ def build_sources(
         )
 
     if incident is not None:
-        record = {
-            "reference": incident.reference,
-            "title": incident.title,
-            "severity": incident.severity.value,
-            "status": incident.status.value,
-            "opened_at": incident.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "description": _trim(incident.description, SOURCE_CHARS),
+        incident_model, incident_display = incident_sources(db, incident)
+        model_sources += incident_model
+        display += incident_display
+    return model_sources, display, mode if model_sources else "none"
+
+
+def incident_sources(db: Session, incident: Incident) -> tuple[list[dict], list[dict]]:
+    """An investigation's record (I1), notes (N1..), alerts (A1..) and their evidence events
+    (E<id>), numbered for the model and described for display. Shared with AI findings."""
+    model_sources: list[dict] = []
+    display: list[dict] = []
+    record = {
+        "reference": incident.reference,
+        "title": incident.title,
+        "severity": incident.severity.value,
+        "status": incident.status.value,
+        "opened_at": incident.created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "description": _trim(incident.description, SOURCE_CHARS),
+    }
+    model_sources.append({"id": "I1", "type": "investigation record", "content": record})
+    display.append(
+        {
+            "id": "I1",
+            "kind": "incident",
+            "title": f"{incident.reference} {incident.title}",
+            "excerpt": _trim(incident.description, EXCERPT_CHARS),
+            "incident_id": str(incident.id),
         }
-        model_sources.append({"id": "I1", "type": "investigation record", "content": record})
+    )
+    for i, note in enumerate(incident.notes[-MAX_NOTES:], start=1):
+        sid = f"N{i}"
+        when = note.created_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+        model_sources.append(
+            {
+                "id": sid,
+                "type": "analyst note",
+                "content": {"time": when, "note": _trim(note.body, 2000)},
+            }
+        )
         display.append(
             {
-                "id": "I1",
-                "kind": "incident",
-                "title": f"{incident.reference} {incident.title}",
-                "excerpt": _trim(incident.description, EXCERPT_CHARS),
+                "id": sid,
+                "kind": "note",
+                "title": f"Analyst note, {when}",
+                "excerpt": _trim(note.body, EXCERPT_CHARS),
                 "incident_id": str(incident.id),
             }
         )
-        for i, note in enumerate(incident.notes[-MAX_NOTES:], start=1):
-            sid = f"N{i}"
-            when = note.created_at.strftime("%Y-%m-%dT%H:%M:%SZ")
-            model_sources.append(
-                {
-                    "id": sid,
-                    "type": "analyst note",
-                    "content": {"time": when, "note": _trim(note.body, 2000)},
-                }
-            )
+    alerts = db.scalars(
+        select(Alert)
+        .where(Alert.incident_id == incident.id)
+        .order_by(Alert.first_seen)
+        .limit(MAX_ALERTS)
+    ).all()
+    seen_events: set[int] = set()
+    for i, alert in enumerate(alerts, start=1):
+        sid = f"A{i}"
+        model_sources.append({"id": sid, "type": "alert", "content": _alert_dict(alert)})
+        display.append(
+            {
+                "id": sid,
+                "kind": "alert",
+                "title": f"{alert.rule_id} {alert.title}",
+                "excerpt": f"{alert.severity.value} severity, {alert.event_count} events, "
+                f"{alert.first_seen:%Y-%m-%d %H:%M}–{alert.last_seen:%H:%M} UTC",
+                "alert_id": str(alert.id),
+            }
+        )
+        for event in evidence_for(db, alert)[:EVENTS_PER_ALERT]:
+            if event.id in seen_events or len(seen_events) >= MAX_EVENTS:
+                continue
+            seen_events.add(event.id)
+            eid = f"E{event.id}"
+            fields = _event_dict(event)
+            model_sources.append({"id": eid, "type": "log event", "alert": sid, "content": fields})
             display.append(
                 {
-                    "id": sid,
-                    "kind": "note",
-                    "title": f"Analyst note, {when}",
-                    "excerpt": _trim(note.body, EXCERPT_CHARS),
-                    "incident_id": str(incident.id),
-                }
-            )
-        alerts = db.scalars(
-            select(Alert)
-            .where(Alert.incident_id == incident.id)
-            .order_by(Alert.first_seen)
-            .limit(MAX_ALERTS)
-        ).all()
-        seen_events: set[int] = set()
-        for i, alert in enumerate(alerts, start=1):
-            sid = f"A{i}"
-            model_sources.append({"id": sid, "type": "alert", "content": _alert_dict(alert)})
-            display.append(
-                {
-                    "id": sid,
-                    "kind": "alert",
-                    "title": f"{alert.rule_id} {alert.title}",
-                    "excerpt": f"{alert.severity.value} severity, {alert.event_count} events, "
-                    f"{alert.first_seen:%Y-%m-%d %H:%M}–{alert.last_seen:%H:%M} UTC",
+                    "id": eid,
+                    "kind": "event",
+                    "title": f"{fields['category']} event, {fields['time']}",
+                    "excerpt": " · ".join(
+                        f"{k}: {v}" for k, v in fields.items() if k not in ("time",)
+                    ),
                     "alert_id": str(alert.id),
+                    "event_id": event.id,
                 }
             )
-            for event in evidence_for(db, alert)[:EVENTS_PER_ALERT]:
-                if event.id in seen_events or len(seen_events) >= MAX_EVENTS:
-                    continue
-                seen_events.add(event.id)
-                eid = f"E{event.id}"
-                fields = _event_dict(event)
-                model_sources.append(
-                    {"id": eid, "type": "log event", "alert": sid, "content": fields}
-                )
-                display.append(
-                    {
-                        "id": eid,
-                        "kind": "event",
-                        "title": f"{fields['category']} event, {fields['time']}",
-                        "excerpt": " · ".join(
-                            f"{k}: {v}" for k, v in fields.items() if k not in ("time",)
-                        ),
-                        "alert_id": str(alert.id),
-                        "event_id": event.id,
-                    }
-                )
-    return model_sources, display, mode if model_sources else "none"
+    return model_sources, display
 
 
 # --- answer checks -------------------------------------------------------------------

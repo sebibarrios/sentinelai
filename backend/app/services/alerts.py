@@ -83,12 +83,16 @@ def evidence_for(db: Session, alert: Alert) -> list[SecurityEvent]:
     )
 
 
-def latest_analysis(db: Session, target_type: str, target_id: uuid.UUID) -> AiAnalysis | None:
+def latest_analysis(
+    db: Session, target_type: str, target_id: uuid.UUID, kind: str
+) -> AiAnalysis | None:
+    """The newest analysis of one kind (an incident has reports and findings proposals)."""
     return db.scalar(
         select(AiAnalysis)
         .where(
             AiAnalysis.target_type == target_type,
             AiAnalysis.target_id == target_id,
+            AiAnalysis.kind == kind,
         )
         .order_by(AiAnalysis.created_at.desc())
         .limit(1)

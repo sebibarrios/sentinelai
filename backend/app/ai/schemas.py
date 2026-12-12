@@ -66,3 +66,23 @@ class AssistantAnswer(BaseModel):
     missing_evidence: list[str] = Field(
         description="Up to 5 specific pieces of evidence that would answer what's unsupported"
     )
+
+
+class ProposedFinding(BaseModel):
+    title: str = Field(description="A short name for the finding, under 12 words")
+    statement: str = Field(
+        description="The conclusion in 1-3 sentences: what happened, to what, and why it matters"
+    )
+    severity: SeverityLevel
+    confidence: Confidence = Field(description="How strongly the cited evidence supports it")
+    techniques: list[str] = Field(
+        description="MITRE ATT&CK technique IDs (like T1059.001) the evidence shows; may be empty"
+    )
+    evidence: list[str] = Field(
+        description="IDs of the sources that support the finding, like A1, E2926, N1, I1"
+    )
+    rationale: str = Field(description="Why the cited evidence supports this conclusion")
+
+
+class FindingsProposal(BaseModel):
+    findings: list[ProposedFinding] = Field(description="At most 5 findings, most important first")

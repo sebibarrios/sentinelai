@@ -35,6 +35,12 @@ test.describe("role-based access", () => {
     // Your own row can't be demoted (prevents locking out the last admin).
     const self = rows(page).filter({ hasText: "admin@sentinel.demo" });
     await expect(self.getByLabel(/Role for/)).toBeDisabled();
+
+    // Put the role back so later tests that sign in as the viewer get a viewer.
+    await row.getByLabel(/Role for/).click();
+    await page.getByRole("option", { name: "Viewer" }).click();
+    await expect(page.getByText("Updated Riley Viewer").last()).toBeVisible();
+    await expect(row.getByLabel(/Role for/)).toContainText("Viewer");
   });
 });
 

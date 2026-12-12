@@ -61,15 +61,15 @@ flowchart LR
 - **Prompt injection**: knowledge documents and log fields are untrusted. They're escaped inside data blocks (as in v1), the system prompt states that instructions inside sources must be ignored, and a test suite of injection attempts (in logs, in uploaded documents, in questions) checks that none of them change the assistant's behavior or leak the system prompt.
 - **Conversations** are stored per user and per investigation, with each answer's sources, model, tokens and latency.
 
-### D. Investigation workspace
+### D. Investigation workspace ✅
 v1's incident page becomes an investigation workspace: an event timeline across all linked alerts, the assistant in a side panel, and **AI findings that need review**. The AI proposes findings (a conclusion, ATT&CK techniques, a severity); an analyst accepts, rejects or edits each one. Only accepted findings become official, and every decision is recorded in the history with who made it.
 
-### E. MITRE ATT&CK mapping
+### E. MITRE ATT&CK mapping ✅
 A technique view per investigation: technique ID and name, tactic, the evidence behind it, the rationale, and a confidence indicator. Two kinds, labeled differently:
 - **Verified**: from detection rules (fixed mappings, tested).
 - **AI-suggested**: from the model, accepted only if the ID exists in the bundled dataset; shown as suggestions until an analyst accepts them.
 
-### F. Incident reports and PDF export
+### F. Incident reports and PDF export ✅
 A report is generated from the investigation's accepted findings, timeline, evidence, ATT&CK techniques, analyst conclusions and remediation steps. Verified evidence and AI interpretation are in visually separate sections. Reports are versioned; the PDF is rendered from a stored version, so it always matches what was reviewed.
 
 ### G. AI evaluation dashboard
@@ -101,8 +101,7 @@ A versioned evaluation set (`backend/evals/`) of questions about the synthetic d
 |---|---|
 | `knowledge_documents` | title, source type (bundled / uploaded), content hash, status, uploader |
 | `document_chunks` | document, position, heading, text, token count, `embedding vector(768)` with an HNSW index, full-text `tsvector` with a GIN index |
-| `attack_techniques` | bundled ATT&CK techniques and tactics with the dataset version |
-| `alert_techniques` | rule-based technique mappings per alert (verified) |
+| ATT&CK data | bundled as a trimmed JSON file of MITRE's STIX bundle (dataset version recorded) rather than a table; rule mappings are stored on each alert (`alerts.techniques`, verified) |
 | `ai_findings` | proposed conclusions, techniques and severities per investigation, with review status, reviewer and edits |
 | `assistant_conversations`, `assistant_messages` | questions, answers, cited sources, model, tokens, latency |
 | `incident_reports` | versioned reports and their content; the PDF is rendered from these |
@@ -120,7 +119,7 @@ A versioned evaluation set (`backend/evals/`) of questions about the synthetic d
 | 2 ✅ | Audit log, light/dark themes, new navigation, background job queue, deeper health check |
 | 3 ✅ | Windows, process and DNS ingestion; the 7 new rules with ATT&CK mappings; updated synthetic data. Rechecked: windowed detection made linear-time (it was a DoS vector), AI evidence now carries process, command-line and DNS fields |
 | 4 ✅ | Knowledge base ingestion (chunking, embeddings, hybrid search), the RAG assistant with validated citations, prompt-injection test suite, redaction |
-| 5 | Investigation workspace with reviewed AI findings, ATT&CK view, versioned reports, PDF export |
+| 5 ✅ | Investigation workspace with reviewed AI findings, ATT&CK view, versioned reports, PDF export |
 | 6 | Evaluation set, runner and dashboard; security review; deployment updates; AWS guide |
 | 7 | Documentation, screenshots, resume bullets, interview walkthrough, demo script |
 

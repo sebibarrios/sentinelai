@@ -9,6 +9,7 @@ from app.ai.provider import get_ai_client
 from app.api.deps import Analyst, Viewer
 from app.db.session import get_db
 from app.models import User
+from app.models.enums import AiKind
 from app.schemas.security import AiAnalysisOut
 from app.services import ai as svc
 from app.services import audit
@@ -79,4 +80,4 @@ def incident_report(
 @router.get("/incidents/{incident_id}/report", response_model=AiAnalysisOut | None)
 def latest_incident_report(incident_id: uuid.UUID, _: User = Viewer, db: Session = Depends(get_db)):
     get_incident(db, incident_id)  # 404 if missing
-    return latest_analysis(db, "incident", incident_id)
+    return latest_analysis(db, "incident", incident_id, AiKind.incident_report.value)

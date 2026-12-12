@@ -92,6 +92,24 @@ def knowledge_searches_per_user() -> Limit:
     )
 
 
+def report_versions_per_user() -> Limit:
+    return Limit(
+        "report_create_user",
+        get_settings().report_versions_per_hour,
+        timedelta(hours=1),
+        "Report limit reached. Try again later.",
+    )
+
+
+def report_exports_per_user() -> Limit:
+    return Limit(
+        "report_pdf_user",
+        get_settings().report_exports_per_hour,
+        timedelta(hours=1),
+        "PDF export limit reached. Try again later.",
+    )
+
+
 def password_change_failures_per_user() -> Limit:
     s = get_settings()
     return Limit(

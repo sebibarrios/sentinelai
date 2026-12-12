@@ -16,7 +16,8 @@ dependencies = [
     "python-multipart>=0.0.9",
     "openai>=1.50",
     "pgvector>=0.3",
-    "pypdf>=7.3,<8",  # 7 replaced module-level limits with apply_configuration
+    "pypdf>=7.3,<8",
+    "fpdf2>=2.8,<3",  # incident report PDFs (pure Python; fonts bundled in app/reports)  # 7 replaced module-level limits with apply_configuration
 ]
 
 [project.optional-dependencies]
@@ -28,6 +29,10 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+# Data files the app reads at runtime, so an installed copy has them too.
+[tool.setuptools.package-data]
+app = ["attack/*.json", "reports/fonts/*", "knowledge/bundled/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

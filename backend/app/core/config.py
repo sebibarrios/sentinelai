@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     embedding_requests_per_day_site_wide: int = 600
     # Background embedding is paced under this (free tiers limit tokens per minute).
     embedding_tokens_per_minute: int = 20_000
+    # Report versions saved and PDFs exported per user per hour (rendering a full report
+    # takes seconds of CPU; the demo's analyst login is public).
+    report_versions_per_hour: int = 20
+    report_exports_per_hour: int = 60
     knowledge_searches_per_hour: int = 60  # per user
     ai_requests_per_hour: int = 20  # per user; cached answers don't count
     # Site-wide cap on new AI requests per 24 hours, so a public demo stays inside a

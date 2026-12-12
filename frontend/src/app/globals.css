@@ -24,6 +24,8 @@
   --sev-medium: #e3b341;
   --sev-high: #f2894b;
   --sev-critical: #f25f6b;
+  /* Verified by detection rules or log data (as opposed to AI-proposed). */
+  --verified: #6fb7a8;
 
   --radius-control: 6px;
   --radius-panel: 10px;
@@ -50,6 +52,7 @@
   --sev-medium: #8a6400;
   --sev-high: #b24c12;
   --sev-critical: #c02634;
+  --verified: #24705f;
 
   color-scheme: light;
 }
@@ -82,6 +85,7 @@
   --color-sev-medium: var(--sev-medium);
   --color-sev-high: var(--sev-high);
   --color-sev-critical: var(--sev-critical);
+  --color-verified: var(--verified);
 
   --radius-sm: var(--radius-control);
   --radius-md: var(--radius-control);

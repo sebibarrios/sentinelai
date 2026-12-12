@@ -22,6 +22,27 @@ class Technique:
     url: str
 
 
+# Enterprise ATT&CK tactics in kill-chain order (v20 split Defense Evasion into Stealth and
+# Defense Impairment).
+TACTIC_ORDER = (
+    "Reconnaissance",
+    "Resource Development",
+    "Initial Access",
+    "Execution",
+    "Persistence",
+    "Privilege Escalation",
+    "Stealth",
+    "Defense Impairment",
+    "Credential Access",
+    "Discovery",
+    "Lateral Movement",
+    "Collection",
+    "Command and Control",
+    "Exfiltration",
+    "Impact",
+)
+
+
 @cache
 def _load() -> dict:
     return json.loads(_DATA.read_text(encoding="utf-8"))

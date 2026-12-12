@@ -12,7 +12,13 @@ import json
 import re
 
 from app.ai.client import Completion
-from app.ai.schemas import AlertExplanation, AssistantAnswer, IncidentReport
+from app.ai.schemas import (
+    AlertExplanation,
+    AssistantAnswer,
+    FindingsProposal,
+    IncidentReport,
+    ProposedFinding,
+)
 
 FIXTURE_MODEL = "offline-fixture (not a real model)"
 INVENTED_INDICATOR = "192.0.2.254"
@@ -34,9 +40,36 @@ class FixtureAIClient:
             parsed = self._report(data)
         elif schema is AssistantAnswer:
             parsed = self._answer(data)
+        elif schema is FindingsProposal:
+            parsed = self._findings(data)
         else:  # pragma: no cover - only these schemas exist
             raise ValueError(f"No fixture for {schema.__name__}")
         return Completion(parsed=parsed, model=self.model, tokens_in=0, tokens_out=0)
+
+    @staticmethod
+    def _findings(data: dict) -> FindingsProposal:
+        """One finding per alert, citing the alert and its first event, with the alert's
+        rule-mapped techniques plus one invented ID (T9999.999) that validation must drop."""
+        sources = data.get("sources", [])
+        findings = []
+        for source in sources:
+            if not str(source.get("id", "")).startswith("A"):
+                continue
+            alert = source.get("content", {})
+            events = [s["id"] for s in sources if s.get("alert") == source["id"]][:1]
+            findings.append(
+                ProposedFinding(
+                    title=f"[Offline fixture] {alert.get('rule_name', 'Alert')} confirmed",
+                    statement=f"[Offline fixture] {alert.get('title', 'Alert')}: "
+                    f"{alert.get('event_count', 0)} events support this alert.",
+                    severity=alert.get("severity", "medium"),
+                    confidence="medium",
+                    techniques=[*alert.get("attack_techniques", []), "T9999.999"],
+                    evidence=[source["id"], *events],
+                    rationale="Generated without a model from the alert and its first event.",
+                )
+            )
+        return FindingsProposal(findings=findings[:5])
 
     @staticmethod
     def _answer(data: dict) -> AssistantAnswer:
