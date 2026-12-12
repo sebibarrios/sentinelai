@@ -44,6 +44,14 @@ EMBED_BATCH = 16
 MAX_TEXT_BYTES = 2 * 1024 * 1024
 MAX_PDF_BYTES = 5 * 1024 * 1024
 MAX_PDF_PAGES = 150
+# A PDF's size says little about the work it takes: page instructions are compressed, and
+# a 140 KB file can expand into 70 MB of drawing operators that take 81 s and 3.7 GB of
+# memory to extract. Text pages carry 10-50 KB of instructions, so these limits are
+# generous for documents and fatal for bombs. Extraction costs ~1 s and ~50 MB per MB.
+MAX_PDF_PAGE_CONTENT = 1_000_000  # decompressed bytes of instructions on one page
+MAX_PDF_CONTENT = 8_000_000  # across the whole document
+PDF_TIME_BUDGET_S = 20.0
+PDF_DECOMPRESS_LIMIT = 10_000_000  # pypdf's own ceiling per stream (its default is 75 MB)
 MAX_CHARS = 300_000
 MAX_CHUNKS = 250  # keeps one upload inside the free embedding quota
 CANDIDATES = 20  # per ranking, before fusion
@@ -207,19 +215,50 @@ def add_document(
     return doc
 
 
+def _limit_pypdf() -> None:
+    import pypdf.filters
+
+    for name in (
+        "ZLIB_MAX_OUTPUT_LENGTH",
+        "LZW_MAX_OUTPUT_LENGTH",
+        "RUN_LENGTH_MAX_OUTPUT_LENGTH",
+        "MAX_ARRAY_BASED_STREAM_OUTPUT_LENGTH",
+        "MAX_DECLARED_STREAM_LENGTH",
+    ):
+        if hasattr(pypdf.filters, name):
+            setattr(pypdf.filters, name, min(getattr(pypdf.filters, name), PDF_DECOMPRESS_LIMIT))
+
+
 def _extract_pdf(data: bytes) -> str:
     from pypdf import PdfReader
 
+    _limit_pypdf()
+    too_complex = DocumentRejected(
+        "The PDF is too complex to read safely (its pages hold far more drawing or text "
+        "instructions than a document needs). Export it as text or a simpler PDF."
+    )
+    started = time.monotonic()
     try:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted:
             raise DocumentRejected("Encrypted PDFs aren't supported.")
         if len(reader.pages) > MAX_PDF_PAGES:
             raise DocumentRejected(f"PDF has too many pages (max {MAX_PDF_PAGES}).")
+        # Measure every page's instructions before parsing any: decompressing is cheap,
+        # parsing is what costs time and memory.
+        content_total = 0
+        for page in reader.pages:
+            contents = page.get_contents()
+            size = len(contents.get_data()) if contents is not None else 0
+            content_total += size
+            if size > MAX_PDF_PAGE_CONTENT or content_total > MAX_PDF_CONTENT:
+                raise too_complex
         pages = []
         total = 0
         for page in reader.pages:
             text = page.extract_text() or ""
+            if time.monotonic() - started > PDF_TIME_BUDGET_S:
+                raise DocumentRejected("The PDF took too long to read. Try a text export.")
             total += len(text)
             if total > MAX_CHARS:
                 raise DocumentRejected(f"PDF text is too long (max {MAX_CHARS:,} characters).")
@@ -227,6 +266,8 @@ def _extract_pdf(data: bytes) -> str:
     except DocumentRejected:
         raise
     except Exception as exc:  # malformed files raise many different errors
+        if type(exc).__name__ == "LimitReachedError":  # a stream expands past the ceiling
+            raise too_complex from exc
         raise DocumentRejected("The PDF couldn't be read.") from exc
     return "\n\n".join(p.strip() for p in pages if p.strip())
 
