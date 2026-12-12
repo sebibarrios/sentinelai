@@ -248,15 +248,18 @@ def test_pdf_text_cannot_carry_controls_or_bidi_overrides():
 
 
 def _big_content() -> dict:
+    """The largest report the caps allow (services/reports.py)."""
+    from app.services import reports as r
+
     token = "A" * 10_000  # an unbroken encoded command
     return {
         "version": 3,
         "incident": {
             "reference": "INC-0099",
-            "title": "Big",
+            "title": "t" * 200,
             "severity": "high",
             "status": "open",
-            "description": "d " * 2000,
+            "description": "d " * (r.DESCRIPTION_CHARS // 2),
         },
         "generated": {"at": "2026-12-12T00:00:00Z", "by": "Tester"},
         "verified": {
@@ -279,48 +282,59 @@ def _big_content() -> dict:
                     "action": "start",
                     "outcome": "success",
                     "rules": ["WIN-001"],
-                    "command_line": token[:400],
+                    "command_line": token[: r.COMMAND_CHARS],
                     "host": "WS-07",
                 }
             ]
-            * 100,
+            * r.TIMELINE_EVENTS,
             "timeline_total": 500,
             "techniques": [],
-            "entities": {"accounts": ["a" * 300] * 25},
+            "entities": {"accounts": ["a" * 128] * r.MAX_ENTITIES},
         },
         "ai": {
             "findings": [
                 {
-                    "title": "f",
+                    "title": "f" * 200,
                     "statement": "s " * 1000,
                     "severity": "high",
                     "confidence": "low",
                     "techniques": [],
-                    "evidence": [token],
+                    "evidence": [token[:200]],
                     "rationale": "r " * 1000,
                     "model": "m",
                 }
             ]
-            * 50,
+            * r.MAX_FINDINGS,
             "techniques": [],
             "unreviewed": 3,
         },
         "analyst": {
-            "conclusion": token,
+            "conclusion": "c " * 2500,
             "remediation": ["x " * 500] * 25,
             "author": "A",
-            "notes": [{"time": None, "author": "A", "body": "n " * 2500}] * 20,
+            "notes": [{"time": None, "author": "A", "body": "n " * (r.NOTE_CHARS // 2)}]
+            * r.MAX_NOTES,
         },
         "masked_values": 0,
     }
 
 
 def test_the_largest_report_renders_in_bounded_time():
+    # A guard against catastrophic slowdowns, not a benchmark: CI runs under coverage on
+    # shared machines, several times slower than production.
     start = time.perf_counter()
     data = render(_big_content(), "f" * 64)
     elapsed = time.perf_counter() - start
-    assert data.startswith(b"%PDF-") and elapsed < 15, elapsed
-    assert len(PdfReader(io.BytesIO(data)).pages) < 200
+    assert data.startswith(b"%PDF-") and elapsed < 60, elapsed
+    assert len(PdfReader(io.BytesIO(data)).pages) < 120
+
+
+def test_long_free_text_is_clipped_with_a_marker(db, analyst_client, incident):
+    from app.services.reports import NOTE_CHARS, TRUNCATED
+
+    analyst_client.post(f"{API}/incidents/{incident}/notes", json={"body": "x" * 9000})
+    note = create(analyst_client, incident).json()["content"]["analyst"]["notes"][-1]["body"]
+    assert note.endswith(TRUNCATED) and len(note) == NOTE_CHARS + len(TRUNCATED)
 
 
 def test_pdfs_are_rendered_once_per_version(analyst_client, incident, monkeypatch):

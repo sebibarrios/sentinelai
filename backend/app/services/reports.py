@@ -31,11 +31,20 @@ from app.services import incidents as incident_svc
 from app.services import investigation
 
 REPORT_FORMAT = 1
+# Caps keep the largest possible report small enough to render in seconds on a small
+# server (PDF rendering is pure Python). Clipped text says so; the app keeps the full text.
 TIMELINE_EVENTS = 100
 MAX_NOTES = 20
-MAX_FINDINGS = 50
+NOTE_CHARS = 3000
+DESCRIPTION_CHARS = 5000
+MAX_FINDINGS = 25
 MAX_ENTITIES = 25
 COMMAND_CHARS = 400
+TRUNCATED = " … [truncated in this report; the investigation has the full text]"
+
+
+def _clip(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit].rstrip() + TRUNCATED
 
 
 def _iso(dt) -> str | None:
@@ -155,7 +164,11 @@ def build_content(
         "entities": _entities(tl["events"]),
     }
     notes = [
-        {"time": _iso(n.created_at), "author": n.author.full_name, "body": n.body}
+        {
+            "time": _iso(n.created_at),
+            "author": n.author.full_name,
+            "body": _clip(n.body, NOTE_CHARS),
+        }
         for n in incident.notes[-MAX_NOTES:]
     ]
     content: dict[str, Any] = {
@@ -169,7 +182,7 @@ def build_content(
             "opened_at": _iso(incident.created_at),
             "closed_at": _iso(incident.closed_at),
             "assignee": incident.assignee.full_name if incident.assignee else None,
-            "description": incident.description,
+            "description": _clip(incident.description, DESCRIPTION_CHARS),
         },
         "generated": {"at": _iso(utcnow()), "by": user.full_name, "by_email": user.email},
         "verified": verified,
