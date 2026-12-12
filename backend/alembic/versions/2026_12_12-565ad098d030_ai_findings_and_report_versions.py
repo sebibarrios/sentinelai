@@ -6,11 +6,12 @@ Create Date: 2026-12-12 17:46:09.315352
 
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 NEW_HISTORY_ACTIONS = (
     "findings_proposed",
@@ -29,9 +30,9 @@ OLD_HISTORY_ACTIONS = (
 
 # revision identifiers, used by Alembic.
 revision: str = "565ad098d030"
-down_revision: Union[str, Sequence[str], None] = "8ae66fe66336"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "8ae66fe66336"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
@@ -144,7 +145,8 @@ def downgrade() -> None:
     op.execute("DROP TYPE finding_confidence")
     # PostgreSQL can't drop enum values: remove the rows that use them, then rebuild.
     values = ", ".join(f"'{v}'" for v in NEW_HISTORY_ACTIONS)
-    op.execute(f"DELETE FROM incident_history WHERE action::text IN ({values})")
+    # The values are this file's own constants, not input.
+    op.execute(f"DELETE FROM incident_history WHERE action::text IN ({values})")  # noqa: S608
     op.execute("ALTER TYPE history_action RENAME TO history_action_v1")
     old = ", ".join(f"'{v}'" for v in OLD_HISTORY_ACTIONS)
     op.execute(f"CREATE TYPE history_action AS ENUM ({old})")
