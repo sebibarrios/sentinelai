@@ -238,7 +238,7 @@ Each rule is a pure function: `events → list[AlertCandidate]`. Thresholds live
 | DNS-001 | DNS tunneling | many long, high-entropy subdomains of one domain from one host | medium |
 | DNS-002 | Generated domains | bursts of random-looking names that don't exist (NXDOMAIN) | medium |
 
-Every rule has a fixed MITRE ATT&CK mapping, checked against MITRE's bundled data (v20.1) by a test; the README lists them.
+Thirteen of the rules have a fixed MITRE ATT&CK mapping (NET-002 and IOC-001 don't map to a technique), checked against MITRE's bundled data (v20.1) by a test; the README lists them.
 
 Window logic uses a sliding window over events sorted by time, grouped by key. That keeps each rule O(n log n) (a CI test runs them on a hostile 20,000-event upload) and easy to unit test with hand-built event lists. Overlapping dense windows merge, so one sustained attack produces one alert. Alerts are deduplicated on `(rule_id, dedupe_key)`, so re-uploading overlapping data never duplicates them.
 

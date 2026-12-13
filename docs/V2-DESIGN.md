@@ -99,7 +99,7 @@ A versioned evaluation set (`backend/app/evals/sets/assistant-v1.json`, 23 quest
 - **AI cost and abuse limits**: the existing per-user hourly limit, plus a site-wide daily budget so the public demo stays inside the free tier, plus caching of identical requests.
 - **Monitoring**: structured JSON logs with request IDs, a deeper health check (database, pgvector, AI provider reachable), job queue status, and AI usage on the evaluation dashboard.
 - **Light and dark themes**, with dark navy as the default.
-- **Navigation** (as in the brief): Overview · Security Events · Alerts · Investigations · AI Assistant · Knowledge Base · AI Evaluations · Reports · Settings.
+- **Navigation**, as built: Monitor (Overview · Security events · Log uploads) · Respond (Alerts · Incidents, which hold the investigation workspace · Reports) · AI (AI assistant · Knowledge base · AI evaluations) · Admin (Users · Audit log · System status) · Settings. The brief's separate "Investigations" page became the workspace inside each incident.
 
 ## New tables
 

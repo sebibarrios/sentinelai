@@ -9,7 +9,8 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
    - Overview (`/dashboard`)
    - Incidents → **INC-0005** ("Suspicious PowerShell on WS-07: encoded command"): the investigation with an accepted AI finding and a saved report. Visitors share the analyst login, so if it's been changed, any incident with alerts works
    - **AI evaluations** (`/evaluations`)
-3. **Have a log file ready:** `sample-data/windows_dns_24h.csv` from the repository.
+3. **Know what an upload will do on the shared demo.** The demo already holds a day of sign-in, network, Windows and DNS logs (the uploads named `demo-…`), so the sample files add little: an identical file is refused ("This exact file was already uploaded"), and the samples' timestamps are from October, so their alerts land outside the dashboard's 24-hour view. The script below shows the existing uploads instead. To show a live upload, use `sample-data/with_errors.csv`: its line-by-line validation errors make the point, and if someone has uploaded it before, the duplicate refusal is itself worth showing.
+4. **The encoded-PowerShell alert already has an AI explanation,** so its button reads **Regenerate**. Click it only if you want to show a live model call.
 4. **If the AI is slow or out of its daily quota:** everything AI-generated you need has already been saved (accepted findings, the report, evaluation runs), so show those instead of generating new output. Say so plainly: "it's on a free tier with a daily cap."
 
 ## 3-minute version
@@ -17,7 +18,7 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
 | Time | Show | Say |
 |---|---|---|
 | 0:00 | **Overview** | "SentinelAI is a security operations platform I built end to end: Next.js, FastAPI and PostgreSQL. You upload logs, deterministic rules detect attacks and map them to MITRE ATT&CK, and analysts investigate with an AI assistant that has to cite its sources." |
-| 0:20 | **Log uploads** → upload `windows_dns_24h.csv` | "This is a day of Windows and DNS logs. Every row is validated, and all 15 detection rules run; a 100,000-row file takes about 8 seconds." |
+| 0:20 | **Log uploads** → point at `demo-windows-dns-24h.csv` | "This is a day of Windows and DNS logs: every row validated, then all 15 detection rules run. A 100,000-row file takes about 8 seconds." |
 | 0:45 | **Alerts** → open an encoded-PowerShell alert | "Each alert links to the exact log lines that caused it. The rule decoded the base64 command. The ATT&CK technique here is verified: it comes from the rule, not from the AI." |
 | 1:15 | **Incidents → INC-0005**, **AI findings** tab | "The AI proposes findings, but an analyst has to accept, edit or reject each one. The server checks every evidence ID and ATT&CK technique the model cites and drops anything it made up." |
 | 1:45 | **ATT&CK** tab | "Techniques are labeled by where they came from: verified by a rule, accepted from the AI, or still a suggestion." |
@@ -35,13 +36,13 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
 
 ### 2. Ingest and detect (2 minutes)
 
-- **Do:** Log uploads → upload `sample-data/windows_dns_24h.csv`. Then upload `sample-data/with_errors.csv` to show line-by-line validation errors.
+- **Do:** Log uploads → point at `demo-windows-dns-24h.csv` and its parsed and rejected counts. Then upload `sample-data/with_errors.csv` to show line-by-line validation errors (see "Before you start" for what to expect).
 - **Say:** "Uploads are all-or-nothing and validated row by row. Fifteen rules run: brute force, password spraying, encoded PowerShell, Office spawning a shell, DNS tunneling, beaconing and more. Each is a pure function with tests, including look-alike benign activity like `certutil -hashfile` or CDN hostnames."
 - **Story to tell if asked about performance:** a windowed rule was quadratic; a hostile 20,000-event upload took about 12 seconds per rule. Rewritten to linear time, it takes under 0.1 seconds, and a CI test keeps it that way.
 
 ### 3. Investigate (2 minutes)
 
-- **Do:** Alerts → an encoded-PowerShell or DNS-tunneling alert → evidence rows → **Explain this alert** (or show a saved explanation).
+- **Do:** Alerts → an encoded-PowerShell or DNS-tunneling alert → evidence rows → the saved AI explanation beside the verified finding (**Regenerate** makes a live model call).
 - **Say:** "The rule decides what's malicious; the AI only explains. Its output is stored and labeled separately, can't change the alert, and any indicator it mentions that isn't in the evidence is removed."
 - **Do:** Incidents → INC-0005 → **Timeline**, then **AI findings**.
 - **Say:** "This is human in the loop. Proposed findings stay suggestions until an analyst accepts, edits or rejects them, and every decision goes in the incident's history."
