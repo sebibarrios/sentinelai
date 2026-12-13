@@ -69,6 +69,10 @@ Analysts ask questions in plain language ("Word started PowerShell on a workstat
 
 From an investigation, the AI proposes up to five findings: a conclusion, its severity and confidence, the ATT&CK techniques it shows, and the evidence IDs behind it. Before a proposal is stored, the server drops evidence IDs that weren't in what it was given, ATT&CK IDs that don't exist in MITRE's data, findings left without evidence, duplicates, and any that quote the instructions, and it tells the analyst what it removed. Proposals stay suggestions until an analyst accepts one (as is or edited; the AI's original wording is kept for comparison) or rejects it with a reason. Each decision is recorded with who made it, only accepted findings reach reports, and the same evidence is never sent to the model twice.
 
+## AI evaluations
+
+A versioned set of 23 questions measures the assistant the way an analyst uses it: same retrieval, prompt and server checks. Each run records **recall@k and MRR** (was the right passage found, and how high), **groundedness** (a model grader checks each claim against the sources it cites), **required facts**, **citation validity**, refusals of questions the sources can't answer, **prompt-injection** resistance, per-stage **latency**, tokens and estimated **cost**. Admins start live runs from the **AI evaluations** page; results, a trend across runs and each question's answer and grader verdicts are visible to every signed-in user. CI runs the set offline on every push and fails if retrieval drops below its floor. The set has already paid for itself: it found two retrieval bugs, and fixing them raised offline recall@6 from 65% to 85%.
+
 ## AI analyst
 
 The AI also explains alerts and drafts incident reports, but it never decides what's malicious. The rules do that. Model output is:
@@ -82,7 +86,7 @@ It works with OpenAI or Google Gemini (set `AI_PROVIDER`), using structured outp
 
 ## Security
 
-The full threat model, with the control and the proving test for each threat, is in [docs/SECURITY.md](docs/SECURITY.md). Highlights:
+The full threat model, with the control and the proving test for each threat, is in [docs/SECURITY.md](docs/SECURITY.md), and the latest review (dependency audits, live header checks, findings and fixes) is in [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). Highlights:
 
 - Argon2id password hashing; sessions in `httpOnly` cookies, revoked on sign-out, password change, and deactivation
 - Account lockout counted atomically, so 30 simultaneous guesses can't exceed the 5-attempt limit (regression-tested); per-IP limits against password spraying
@@ -108,14 +112,17 @@ The browser only talks to the Next.js origin, which forwards `/api/*` to FastAPI
 
 ## Testing
 
-Every push runs lint, type checks, migration checks, **366 backend tests (97% coverage, 90% minimum)**, **32 browser tests** against a production build, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
+Every push runs lint, type checks, migration checks, **383 backend tests (97% coverage, 90% minimum)**, **34 browser tests** against a production build, web unit tests, the offline AI evaluation set, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
 
 ```bash
 # Backend: unit + API tests against real PostgreSQL (needs a sentinelai_test database)
 cd backend && pytest --cov=app
 
-# Frontend: lint, types, production build
-cd frontend && npm run lint && npm run typecheck && npm run build
+# AI evaluation set, offline (no API key): add --live to use the configured model
+cd backend && python -m scripts.run_evals
+
+# Frontend: lint, types, unit tests, production build
+cd frontend && npm run lint && npm run typecheck && npm run test:unit && npm run build
 
 # End-to-end: starts the API and web app, resets a sentinelai_e2e database,
 # and uses the offline AI fixture
@@ -154,6 +161,8 @@ BACKEND_URL=http://localhost:8000 npm run dev   # http://localhost:3000
 
 ## Deployment
 
+To run it on AWS instead (ECS on Fargate, RDS with pgvector, Secrets Manager; about $70 a month), see [docs/AWS-DEPLOYMENT.md](docs/AWS-DEPLOYMENT.md).
+
 The live demo is the web app on Vercel, the API on Render (Docker, defined in [`render.yaml`](render.yaml)), and PostgreSQL on Neon, all on free plans. Secrets are set on the hosts, never in the repository, and the API refuses to start in production without them.
 
 | Variable | Where | Purpose |
@@ -169,3 +178,4 @@ The live demo is the web app on Vercel, the API on Render (Docker, defined in [`
 | `AI_REQUESTS_PER_DAY_SITE_WIDE` | API | Daily cap on new AI requests across all users (default 250), so a public demo stays inside a free tier |
 | `BACKEND_URL` | web (build time) | The API's URL; Next.js forwards `/api/*` there |
 | `CLIENT_IP_HEADER` | web | Header the host sets to the visitor's IP (`x-real-ip` on Vercel), for per-IP rate limits |
+| `CLIENT_IP_HEADER_POSITION` | web | `last` behind a load balancer that appends to `X-Forwarded-For` (AWS); default `first` |

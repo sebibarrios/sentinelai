@@ -72,8 +72,8 @@ A technique view per investigation: technique ID and name, tactic, the evidence 
 ### F. Incident reports and PDF export ✅
 A report is generated from the investigation's accepted findings, timeline, evidence, ATT&CK techniques, analyst conclusions and remediation steps. Verified evidence and AI interpretation are in visually separate sections. Reports are versioned; the PDF is rendered from a stored version, so it always matches what was reviewed.
 
-### G. AI evaluation dashboard
-A versioned evaluation set (`backend/evals/`) of questions about the synthetic data and knowledge base, each with the sources a correct answer should cite and the facts it must contain.
+### G. AI evaluation dashboard ✅
+A versioned evaluation set (`backend/app/evals/sets/assistant-v1.json`, 23 questions about the knowledge base: runbooks, ATT&CK, questions it must refuse, and prompt injections), each with the sources a correct answer should cite and the facts it must contain.
 
 | Metric | How it's measured |
 |---|---|
@@ -84,7 +84,11 @@ A versioned evaluation set (`backend/evals/`) of questions about the synthetic d
 | Tokens and cost | tokens per answer; estimated cost at the provider's list price (the demo itself pays $0) |
 | Pass rate | questions meeting all thresholds |
 
-`python -m scripts.run_evals` runs the set and stores the results; the dashboard charts them across runs, so a prompt or model change shows its effect. CI runs the retrieval and citation checks with deterministic test embeddings; full runs against the real model run on demand from GitHub Actions with the API key stored as a repository secret.
+`python -m scripts.run_evals` runs the set; the **AI evaluations** page shows each run's metrics, a trend across live runs, and every question's answer, sources and grader verdicts. CI runs the set offline on every push (keyword retrieval and the fixture model, no key or cost) and fails below recall and pass-rate floors.
+
+**Changed during build:** full runs against the real model are started by an admin in the app, as a paced background job on the API server, instead of from GitHub Actions. The key then stays only on the API host, not also in a repository secret, and runs share the site-wide AI budget like every other AI feature.
+
+**Found by the evaluation set and fixed:** merged intro chunks were labeled with the document title instead of their section, and exact identifiers (`T1110.003`) ranked as low as 7th in keyword search. Offline recall@6 went from 65% to 85%, MRR from 0.22 to 0.68.
 
 ## Cross-cutting
 
@@ -120,7 +124,7 @@ A versioned evaluation set (`backend/evals/`) of questions about the synthetic d
 | 3 ✅ | Windows, process and DNS ingestion; the 7 new rules with ATT&CK mappings; updated synthetic data. Rechecked: windowed detection made linear-time (it was a DoS vector), AI evidence now carries process, command-line and DNS fields |
 | 4 ✅ | Knowledge base ingestion (chunking, embeddings, hybrid search), the RAG assistant with validated citations, prompt-injection test suite, redaction |
 | 5 ✅ | Investigation workspace with reviewed AI findings, ATT&CK view, versioned reports, PDF export |
-| 6 | Evaluation set, runner and dashboard; security review; deployment updates; AWS guide |
+| 6 ✅ | Evaluation set, runner and dashboard; security review ([SECURITY-REVIEW.md](SECURITY-REVIEW.md)); AWS guide ([AWS-DEPLOYMENT.md](AWS-DEPLOYMENT.md)) |
 | 7 | Documentation, screenshots, resume bullets, interview walkthrough, demo script |
 
 Each phase ends with its tests passing in CI and the live demo updated.

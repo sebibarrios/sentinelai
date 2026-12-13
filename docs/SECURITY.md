@@ -50,6 +50,7 @@ Three inputs are treated as hostile:
 |---|---|---|---|
 | Cross-site request forgery | `SameSite=Lax` cookie, plus a required `X-Requested-With` header on every state-changing request (a cross-site form or fetch can't add it without a CORS preflight, which is refused) | `core/csrf.py` | `test_state_changing_requests_need_the_csrf_header`; e2e CSRF test |
 | Bypassing the web app to hit the API directly, or forging a client IP | The Next.js proxy strips client copies of internal headers and attaches a shared secret plus the client IP from trusted infrastructure; the API refuses requests without the secret (health check excepted) and only then trusts the IP | `frontend/src/proxy.ts`, `core/proxy_auth.py` | `test_direct_calls_are_refused_once_a_secret_is_configured`, `test_per_ip_limit_uses_the_client_ip_forwarded_by_the_frontend`; e2e direct-API test |
+| Forging a client IP behind an AWS load balancer | The load balancer appends the address it saw to `X-Forwarded-For`, so only the last entry is trustworthy; `CLIENT_IP_HEADER_POSITION=last` reads that one (the default, first, suits headers the platform sets itself) | `frontend/src/lib/client-ip.ts` | `client-ip.test.ts` |
 | Open redirect after sign-in | The `?next=` target is resolved as a URL and must stay on this origin (blocks `//evil.com` and `/\evil.com`) | `frontend/src/lib/redirect.ts` | e2e "a crafted next= link can't redirect off-site" |
 | XSS | React escapes all output and the app never renders raw HTML; CSP blocks scripts, styles, and connections to other origins, framing, `<object>`, `<base>`, and off-site form posts | `frontend/next.config.ts` | e2e CSP test (fails on any CSP violation in the console) |
 | Clickjacking | `frame-ancestors 'none'` and `X-Frame-Options: DENY` on the web app and the API | `next.config.ts`, `core/headers.py` | `test_security_headers_on_success_error_and_csrf_responses` |
@@ -90,15 +91,18 @@ Three inputs are treated as hostile:
 | Reading another user's conversations | Conversations are private; someone else's ID returns 404, not 403 | `services/assistant.py` | `test_conversations_are_private` |
 | Malicious knowledge-base uploads | Admin-only; extension allow-list, content checks (PDF magic bytes, no binary text), size, page and chunk caps; encrypted or malformed PDFs rejected; duplicates refused; every outcome audited | `services/knowledge.py`, `api/v1/knowledge.py` | `test_bad_uploads_are_rejected_and_audited`, `test_duplicates_and_permissions` |
 | Draining the free AI quota | Assistant answers share the per-user hourly limit and site-wide daily budget, and a user over the limit is refused before the question is embedded; question embeddings have their own daily budget and fall back to keyword search when it's spent or the provider fails; no model call when nothing relevant is found | `services/ai.py`, `services/knowledge.py` | `test_hourly_limit_is_shared_with_other_ai_features`, `test_embedding_budget_falls_back_to_keywords`, `test_search_falls_back_to_keywords_when_the_provider_fails`, `test_no_relevant_sources_means_no_model_call_and_no_cost`, `test_a_user_over_the_limit_spends_no_shared_embedding_budget` |
+| Draining the AI quota with evaluation runs | Admin-only; one run at a time and 3 a day; every answer and grading call counts against the site-wide daily budget, paced 7 s apart; questions after the budget runs out are recorded as skipped | `services/evaluations.py` | `test_runs_are_limited_per_day_and_need_ai`, `test_live_job_paces_and_counts_the_ai_budget` |
+| Answer quality silently getting worse | A versioned evaluation set (23 questions) measures retrieval, grounding, refusals and injection resistance; CI fails below recall and pass-rate floors on every push | `evals/`, `scripts/run_evals.py` | `test_offline_run_meets_the_retrieval_floor`; CI step "AI evaluation set, offline" |
 | Malformed model output | Structured output against a strict schema, re-validated with Pydantic before storage | `ai/client.py` | `test_schema_violation_is_reported_not_stored` |
 
 ### Supply chain and process
 
-- **CI** runs lint, migration drift checks, 366 backend tests with a 90% coverage floor, 32 browser tests, and a Docker Compose smoke test on every push.
+- **CI** runs lint, migration drift checks, 383 backend tests with a 90% coverage floor, 34 browser tests, web unit tests, the offline AI evaluation floors, and a Docker Compose smoke test on every push.
 - **Logs** are structured JSON with a request ID on every line (also returned as `X-Request-ID`); query strings aren't logged. Detailed system status is admin-only; the public health check reports only up/down.
 - **CodeQL** scans Python and TypeScript on every push and weekly.
 - **Dependabot** opens weekly update PRs for pip, npm, GitHub Actions, and base images.
 - **Secrets** are kept out of the repository; `.env` is git-ignored, and the full history was scanned during the Phase 1–4 audit.
+- **Reviews:** the Phase 6 review (dependency audits, live header checks, findings and fixes) is in [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
 
 ## Known limitations
 
@@ -111,9 +115,9 @@ These are deliberate scope choices, not oversights:
 - **The per-IP limits need a trusted client-IP source.** They're only as accurate as the header named in `CLIENT_IP_HEADER` on the web server (set per hosting provider). Without it they're switched off (the API logs a warning once), and the per-account lock still protects every account.
 - **Beaconing can flag legitimate pollers.** Software update checks, monitoring agents and chat clients also connect on a fixed schedule. NET-003 needs at least 10 connections over 10+ minutes at near-constant intervals to one destination, but has no allow-list yet; an analyst closes these as false positives.
 - **Detection works on one upload at a time.** A burst split across two files isn't joined up, and DNS domains are grouped by their last two labels, so names under public suffixes like `co.uk` are grouped one level too high.
-- **The assistant's grounding check is structural.** It verifies that citations point to sources that were provided and that statements carry one, not that the cited passage actually supports the claim. Phase 6's evaluations measure that with a model grader.
+- **The assistant's grounding check is structural.** It verifies that citations point to sources that were provided and that statements carry one, not that the cited passage actually supports the claim. Phase 6's evaluations measure that with a model grader, which is itself an estimate.
 - **Redaction is pattern-based.** It catches common secret formats and personal data, not every possible secret (for example a password written in prose).
-- **AI findings are checked structurally.** The server verifies that a finding cites evidence it was given and that its techniques exist, not that the evidence proves the conclusion. That's the analyst's review, and Phase 6's evaluations measure it.
+- **AI findings are checked structurally.** The server verifies that a finding cites evidence it was given and that its techniques exist, not that the evidence proves the conclusion. That's the analyst's review; the evaluation set covers the assistant, not findings.
 - **PDF fonts cover Latin, Greek, Cyrillic, Arabic and Hebrew.** Chinese, Japanese, Korean and emoji characters are left out of PDFs (the web view shows them); a CJK font would add about 16 MB to the image.
 - **Synthetic threat intelligence.** The known-bad IP list is a fixed demo list, not a live feed.
 - **No MFA.** It would be the next addition for a production deployment.
