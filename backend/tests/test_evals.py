@@ -1,6 +1,7 @@
 """Phase 6: the evaluation set, its metrics, the runner, stored runs and the API."""
 
 import json
+import time
 import uuid
 
 import pytest
@@ -301,9 +302,11 @@ def test_provider_errors_say_which_quota_was_hit():
 def test_pacing_waits_before_each_model_call(db, kb):
     waits: list[float] = []
     case = next(c for c in ds.load().cases if c.id == "bf-contain")
-    opts = r.RunOptions(live=True, pace_s=7.0, sleep=waits.append)
-    r.run_case(db, case, client=ScriptedModel(), embedder=None, opts=opts)
+    opts = r.RunOptions(live=True, pace_s=7.0, sleep=lambda s: (waits.append(s), time.sleep(0.2)))
+    res = r.run_case(db, case, client=ScriptedModel(), embedder=None, opts=opts)
+    assert res.metrics["generation_ms"] < 150 and res.metrics["grading_ms"] < 150
     assert waits == [7.0, 7.0]  # the answer and the grading call
+    # The pause isn't counted as model latency.
 
 
 # --- stored runs and the API -----------------------------------------------------------

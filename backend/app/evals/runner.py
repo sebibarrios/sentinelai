@@ -62,11 +62,14 @@ class CaseResult:
 
 
 def _call(client: AIClient, opts: RunOptions, **kwargs):
+    """Returns the completion and how long the model took, excluding the pacing pause."""
     if opts.pace_s:
         opts.sleep(opts.pace_s)
     if opts.before_call:
         opts.before_call()
-    return client.complete(**kwargs)
+    started = time.monotonic()
+    completion = client.complete(**kwargs)
+    return completion, int((time.monotonic() - started) * 1000)
 
 
 def run_case(
@@ -96,15 +99,13 @@ def run_case(
 
     answer, checks = "", {"support": "insufficient", "cited": [], "invalid_citations": []}
     if sources:
-        t1 = time.monotonic()
-        completion = _call(
+        completion, met["generation_ms"] = _call(
             client,
             opts,
             instructions=ap.INSTRUCTIONS,
             user=ap.render(question, payload["sources"], []),
             schema=AssistantAnswer,
         )
-        met["generation_ms"] = int((time.monotonic() - t1) * 1000)
         met["model_called"] = True
         met["tokens_in"] = completion.tokens_in
         met["tokens_out"] = completion.tokens_out
@@ -129,15 +130,14 @@ def run_case(
 
     if opts.live and opts.grade and met["model_called"] and case.required_facts:
         cited = [s for s in payload["sources"] if s["id"] in set(checks.get("cited", []))]
-        t2 = time.monotonic()
-        verdict = _call(
+        graded, met["grading_ms"] = _call(
             client,
             opts,
             instructions=g.INSTRUCTIONS,
             user=g.render(case.question, answer, cited, [f.fact for f in case.required_facts]),
             schema=g.GraderVerdict,
-        ).parsed
-        met["grading_ms"] = int((time.monotonic() - t2) * 1000)
+        )
+        verdict = graded.parsed
         met["groundedness"] = g.groundedness(verdict)
         met["facts_graded"] = m.share(g.facts_present(verdict, len(case.required_facts)))
         met["claims"] = [c.model_dump() for c in verdict.claims]
