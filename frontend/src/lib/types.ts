@@ -588,6 +588,7 @@ export interface EvalSummary {
   cases: number;
   completed: number;
   skipped: number;
+  stopped_because?: string | null;
   errors: number;
   passed: number;
   pass_rate: number | null;

@@ -33,7 +33,18 @@ def _describe(exc: Exception) -> tuple[str, bool]:
     """A log line for a provider error: type, HTTP status and the provider's message.
     The SDK's messages carry no credentials; they're trimmed anyway."""
     status = getattr(exc, "status_code", None)
-    message = " ".join(str(getattr(exc, "message", None) or exc).split())[:300]
+    message = str(getattr(exc, "message", None) or exc)
+    # Gemini's OpenAI-compatible endpoint returns its error as a list, which the SDK
+    # doesn't unpack, so the message is only "Error code: 429". The body says which
+    # quota was hit (per minute or per day), which is what an operator needs to know.
+    body = getattr(exc, "body", None)
+    if isinstance(body, list) and body:
+        body = body[0]
+    if isinstance(body, dict):
+        inner = body.get("error", body)
+        if isinstance(inner, dict) and inner.get("message"):
+            message = f"{message} - {inner['message']}"
+    message = " ".join(message.split())[:300]
     detail = f"{type(exc).__name__}" + (f" (HTTP {status})" if status else "")
     return f"{detail}: {message}", status == 429
 

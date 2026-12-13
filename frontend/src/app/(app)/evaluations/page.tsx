@@ -142,6 +142,12 @@ function RunView({ runId }: { runId: string }) {
         </p>
       )}
 
+      {s?.stopped_because && (
+        <p className="rounded-lg border border-sev-medium/40 bg-sev-medium/5 p-4 text-sm" role="status">
+          Stopped early: {s.stopped_because}. The remaining {s.skipped} question{s.skipped === 1 ? " was" : "s were"}{" "}
+          skipped, and the scores cover only the questions that ran.
+        </p>
+      )}
       {s && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

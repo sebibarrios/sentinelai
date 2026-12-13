@@ -47,14 +47,18 @@ class ScriptedModel:
 
     model = "scripted-model"
 
-    def __init__(self, answers=None, verdict="supported", fail_on=()):
+    def __init__(self, answers=None, verdict="supported", fail_on=(), limited_calls=()):
         self.answers = answers or {}
         self.verdict = verdict
         self.fail_on = fail_on
+        self.limited_calls = set(limited_calls)  # call numbers that get "429 too many"
         self.calls: list[str] = []
 
     def complete(self, *, instructions, user, schema):
         data = json.loads(user[user.index("{") : user.rindex("}") + 1].replace("\\u003c", "<"))
+        if len(self.calls) + 1 in self.limited_calls:
+            self.calls.append("limited")
+            raise AIUnavailable("429", rate_limited=True)
         if schema is AssistantAnswer:
             question = data["question"]
             self.calls.append("answer")
@@ -258,6 +262,40 @@ def test_errors_and_budget_exhaustion_dont_stop_the_run(db, kb):
     assert all(s == "skipped" for s in statuses[statuses.index("skipped") :])
     summary = r.summarize(results)
     assert summary["skipped"] >= 1 and summary["cases"] == 6
+
+
+def test_a_per_minute_limit_is_waited_out_and_a_daily_one_stops_the_run(db, kb):
+    cases = [c for c in ds.load().cases if c.category == "runbook"][:4]
+    eval_set = ds.EvalSet(name="t", version="1", cases=cases)
+    waits: list[float] = []
+    # Call 1 is limited once: wait, retry, succeed.
+    model = ScriptedModel(limited_calls={1})
+    opts = r.RunOptions(live=True, sleep=waits.append, rate_limit_wait_s=65)
+    first = r.run_set(db, eval_set, client=model, embedder=None, opts=opts)
+    assert waits == [65] and first[0].status == "completed"
+    assert all(x.status == "completed" for x in first)
+
+    # Limited again after the wait (a daily quota): the rest are skipped, not errors.
+    waits.clear()
+    model = ScriptedModel(limited_calls={3, 4, 5, 6, 7, 8})
+    results = r.run_set(db, eval_set, client=model, embedder=None, opts=opts)
+    assert [x.status for x in results] == ["completed", "skipped", "skipped", "skipped"]
+    assert waits == [65]
+    summary = r.summarize(results)
+    assert summary["stopped_because"] == "the AI provider's rate limit was reached"
+    assert summary["errors"] == 0
+
+
+def test_provider_errors_say_which_quota_was_hit():
+    from app.ai.client import _describe
+
+    class Limited(Exception):
+        status_code = 429
+        message = "Error code: 429"
+        body = [{"error": {"code": 429, "message": "Quota exceeded: requests per day"}}]
+
+    detail, limited = _describe(Limited())
+    assert limited and "requests per day" in detail
 
 
 def test_pacing_waits_before_each_model_call(db, kb):

@@ -41,6 +41,7 @@ class RunOptions:
     grade: bool = True
     k: int = KNOWLEDGE_LIMIT
     pace_s: float = 0.0  # pause before each model call (free tiers limit requests/minute)
+    rate_limit_wait_s: float = 65.0  # after the provider says "too many requests", once
     before_call: Callable[[], None] | None = None  # e.g. reserve the site-wide budget
     sleep: Callable[[float], None] = time.sleep
 
@@ -220,6 +221,9 @@ def summarize(results: list[CaseResult]) -> dict[str, Any]:
         "cases": len(results),
         "completed": len(done),
         "skipped": sum(r.status == "skipped" for r in results),
+        "stopped_because": next(
+            (r.reasons[0] for r in results if r.status == "skipped" and r.reasons), None
+        ),
         "errors": sum(r.status == "error" for r in results),
         "passed": sum(r.passed for r in done),
         "pass_rate": m.share([r.passed for r in done]),
@@ -277,42 +281,52 @@ def run_set(
     """Run every case; a failure in one case is recorded and the run continues. When the
     daily budget runs out, the remaining cases are recorded as skipped."""
     results: list[CaseResult] = []
-    exhausted = False
+    stopped: str | None = None  # why the remaining cases are skipped
+
+    def skipped(case: Case, reason: str) -> CaseResult:
+        return CaseResult(
+            case.id,
+            case.category,
+            case.question,
+            passed=False,
+            status="skipped",
+            reasons=[reason],
+        )
+
     for case in eval_set.cases:
-        if exhausted:
-            result = CaseResult(
-                case.id,
-                case.category,
-                case.question,
-                passed=False,
-                status="skipped",
-                reasons=["daily AI budget reached"],
-            )
+        if stopped:
+            result = skipped(case, stopped)
         else:
-            try:
-                emb = embedder_for() if embedder_for else embedder
-                result = run_case(db, case, client=client, embedder=emb, opts=opts)
-            except BudgetExhausted:
-                exhausted = True
-                result = CaseResult(
-                    case.id,
-                    case.category,
-                    case.question,
-                    passed=False,
-                    status="skipped",
-                    reasons=["daily AI budget reached"],
-                )
-            except AIUnavailable as exc:
-                db.rollback()
-                result = CaseResult(
-                    case.id,
-                    case.category,
-                    case.question,
-                    passed=False,
-                    status="error",
-                    reasons=["the model call failed"],
-                    error=str(exc)[:300],
-                )
+            result = None
+            for attempt in (1, 2):
+                try:
+                    emb = embedder_for() if embedder_for else embedder
+                    result = run_case(db, case, client=client, embedder=emb, opts=opts)
+                except BudgetExhausted:
+                    stopped = "daily AI budget reached"
+                    result = skipped(case, stopped)
+                except AIUnavailable as exc:
+                    db.rollback()
+                    if exc.rate_limited and attempt == 1:
+                        # A per-minute limit clears within a minute: wait once and retry.
+                        opts.sleep(opts.rate_limit_wait_s)
+                        continue
+                    if exc.rate_limited:
+                        # Still limited after waiting: most likely the provider's daily
+                        # quota. Stop instead of turning every remaining case into an error.
+                        stopped = "the AI provider's rate limit was reached"
+                        result = skipped(case, stopped)
+                    else:
+                        result = CaseResult(
+                            case.id,
+                            case.category,
+                            case.question,
+                            passed=False,
+                            status="error",
+                            reasons=["the model call failed"],
+                            error=str(exc)[:300],
+                        )
+                break
         results.append(result)
         if on_result:
             on_result(result)
