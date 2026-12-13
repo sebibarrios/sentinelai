@@ -3,6 +3,8 @@ import { expect, loginAndWait, test } from "./fixtures";
 test.describe("AI evaluations", () => {
   test("an admin runs the evaluation set and inspects a question", async ({ page }) => {
     await loginAndWait(page, "admin");
+    // Admins outrank analysts, so they get the analyst's AI assistant link too.
+    await expect(page.getByRole("link", { name: "AI assistant" })).toBeVisible();
     await page.getByRole("link", { name: "AI evaluations" }).click();
     await expect(page.getByRole("heading", { name: "AI evaluations" })).toBeVisible();
 

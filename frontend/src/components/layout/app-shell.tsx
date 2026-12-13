@@ -165,7 +165,7 @@ function SidebarContents({
         <div className="flex flex-col gap-5">
           {NAV.map((group) => {
             const visible = group.items.filter(
-              (i) => !i.minRole || role === i.minRole,
+              (i) => !i.minRole || (!!role && ROLE_LEVEL[role] >= ROLE_LEVEL[i.minRole]),
             );
             if (visible.length === 0) return null;
             return (

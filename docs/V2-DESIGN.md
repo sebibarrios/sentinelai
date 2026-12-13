@@ -115,7 +115,7 @@ A versioned evaluation set (`backend/app/evals/sets/assistant-v1.json`, 23 quest
 | `eval_runs`, `eval_results` | evaluation runs and per-question scores |
 | `audit_logs` | security-relevant actions |
 
-`security_events` gains the new telemetry columns, and `ai_analyses` gains `provider` and `latency_ms`.
+`security_events` gains the new telemetry columns. (`ai_analyses` was also to gain `provider` and `latency_ms`; that wasn't needed in the end: the model name is recorded, and latency is measured by the evaluation runs.)
 
 ## Build phases
 
@@ -127,6 +127,6 @@ A versioned evaluation set (`backend/app/evals/sets/assistant-v1.json`, 23 quest
 | 4 ✅ | Knowledge base ingestion (chunking, embeddings, hybrid search), the RAG assistant with validated citations, prompt-injection test suite, redaction |
 | 5 ✅ | Investigation workspace with reviewed AI findings, ATT&CK view, versioned reports, PDF export |
 | 6 ✅ | Evaluation set, runner and dashboard; security review ([SECURITY-REVIEW.md](SECURITY-REVIEW.md)); AWS guide ([AWS-DEPLOYMENT.md](AWS-DEPLOYMENT.md)) |
-| 7 | Documentation, screenshots, resume bullets, interview walkthrough, demo script |
+| 7 ✅ | Documentation, screenshots and a demo script ([DEMO-SCRIPT.md](DEMO-SCRIPT.md)); resume bullets and an interview walkthrough kept outside the repository |
 
 Each phase ends with its tests passing in CI and the live demo updated.

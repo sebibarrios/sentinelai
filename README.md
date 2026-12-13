@@ -12,9 +12,9 @@ A security operations platform for small teams: upload sign-in, network, Windows
 | `analyst@sentinel.demo` | `Basin-Raven-Amber-54` | Analyst: work alerts, create and update incidents, upload logs |
 | `viewer@sentinel.demo` | `Basin-Raven-Amber-54` | Viewer: read-only |
 
-The demo runs on free hosting, so the first request after a quiet period can take about a minute while the API wakes up. Demo accounts are reset whenever the API starts, and all data is synthetic. The AI features run on Google Gemini's free tier, with a site-wide daily cap; answers can take up to a minute.
+The demo runs on free hosting, so the first request after a quiet period can take about a minute while the API wakes up. Demo accounts are reset whenever the API starts, and all data is synthetic. The AI features run on Google Gemini's free tier (Flash-Lite) with a site-wide daily cap; answers usually take a few seconds.
 
-![Dashboard](docs/screenshots/dashboard.png)
+![Overview dashboard](docs/screenshots/dashboard.jpg)
 
 ## What it does
 
@@ -49,11 +49,13 @@ The demo runs on free hosting, so the first request after a quiet period can tak
    - the **assistant** in a side panel, scoped to the investigation;
    - **versioned reports**: each saved version freezes the verified evidence, the accepted AI findings and the analyst's conclusion and remediation steps, in visibly separate sections, with secrets masked. The PDF is rendered from the saved version and carries its SHA-256 hash on every page, so a printout can be matched to what was reviewed.
 
-| Alert with its evidence | Incidents |
+| Alerts from the detection rules | An alert: verified finding beside the AI's explanation |
 |---|---|
-| ![Alert detail](docs/screenshots/alert-detail.png) | ![Incidents](docs/screenshots/incidents.png) |
+| ![Alerts](docs/screenshots/alerts.jpg) | ![Alert detail](docs/screenshots/alert-detail.jpg) |
 
 ## AI assistant
+
+![The assistant answering with a cited runbook passage](docs/screenshots/assistant.jpg)
 
 Analysts ask questions in plain language ("Word started PowerShell on a workstation. What should I do first?") and get answers built only from retrieved sources:
 
@@ -67,9 +69,13 @@ Analysts ask questions in plain language ("Word started PowerShell on a workstat
 
 ## AI findings, reviewed by analysts
 
+![An accepted AI finding with its evidence and ATT&CK techniques](docs/screenshots/investigation-findings.jpg)
+
 From an investigation, the AI proposes up to five findings: a conclusion, its severity and confidence, the ATT&CK techniques it shows, and the evidence IDs behind it. Before a proposal is stored, the server drops evidence IDs that weren't in what it was given, ATT&CK IDs that don't exist in MITRE's data, findings left without evidence, duplicates, and any that quote the instructions, and it tells the analyst what it removed. Proposals stay suggestions until an analyst accepts one (as is or edited; the AI's original wording is kept for comparison) or rejects it with a reason. Each decision is recorded with who made it, only accepted findings reach reports, and the same evidence is never sent to the model twice.
 
 ## AI evaluations
+
+![AI evaluations dashboard](docs/screenshots/evaluations.jpg)
 
 A versioned set of 23 questions measures the assistant the way an analyst uses it: same retrieval, prompt and server checks. Each run records **recall@k and MRR** (was the right passage found, and how high), **groundedness** (a model grader checks each claim against the sources it cites), **required facts**, **citation validity**, refusals of questions the sources can't answer, **prompt-injection** resistance, per-stage **latency**, tokens and estimated **cost**. Admins start live runs from the **AI evaluations** page; results, a trend across runs and each question's answer and grader verdicts are visible to every signed-in user. CI runs the set offline on every push and fails if retrieval drops below its floor. The set has already paid for itself: it found two retrieval bugs, and fixing them raised offline recall@6 from 65% to 85%. On the live demo (Gemini Flash-Lite, December 12, 2026) the assistant passed 22 of 23, with 95% recall@6, 100% groundedness, 100% valid citations and no leaks; the one miss answered correctly from ATT&CK entries rather than the runbook the test expects.
 
@@ -180,3 +186,14 @@ The live demo is the web app on Vercel, the API on Render (Docker, defined in [`
 | `BACKEND_URL` | web (build time) | The API's URL; Next.js forwards `/api/*` there |
 | `CLIENT_IP_HEADER` | web | Header the host sets to the visitor's IP (`x-real-ip` on Vercel), for per-IP rate limits |
 | `CLIENT_IP_HEADER_POSITION` | web | `last` behind a load balancer that appends to `X-Forwarded-For` (AWS); default `first` |
+
+## Documentation
+
+| Document | What's in it |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit: request flow, data model, detection engine, job queue |
+| [docs/V2-DESIGN.md](docs/V2-DESIGN.md) | The v2 design (AI assistant, investigations, evaluations), decisions and what changed during the build |
+| [docs/SECURITY.md](docs/SECURITY.md) | Threat model: each threat, its control, and the test that proves it |
+| [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md) | The latest review: dependency audits, live checks, findings and fixes |
+| [docs/AWS-DEPLOYMENT.md](docs/AWS-DEPLOYMENT.md) | Running it on AWS, step by step, with a monthly cost estimate |
+| [docs/DEMO-SCRIPT.md](docs/DEMO-SCRIPT.md) | 3-minute and 10-minute walkthroughs of the live demo |
