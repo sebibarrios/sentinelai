@@ -12,7 +12,7 @@ A review of SentinelAI v2 before calling it done: dependencies, the deployed sit
 | Live API headers | `Cache-Control: no-store`, `X-Frame-Options: DENY`, `nosniff` |
 | Live boundaries | Evaluation API without a session: 401. The browser can't call the API host directly (CSP `connect-src 'self'`), and the API refuses calls without the web app's shared secret |
 | Static analysis | CodeQL (Python, TypeScript) passing on every push |
-| Tests | 383 backend tests (97% coverage), 34 browser tests, 3 web unit tests, offline AI evaluation floors; all in CI |
+| Tests | 386 backend tests (97% coverage), 34 browser tests, 3 web unit tests, offline AI evaluation floors; all in CI |
 | Open dependency PRs | 10, listed below for a decision |
 
 ## Findings and fixes in this phase
@@ -22,6 +22,8 @@ A review of SentinelAI v2 before calling it done: dependencies, the deployed sit
 | 1 | **Spoofable client IP behind an AWS load balancer.** The web proxy took the *first* entry of the trusted client-IP header. That is right for Vercel's `x-real-ip`, which the platform sets itself, but an AWS Application Load Balancer *appends* to `X-Forwarded-For`, so on AWS the first entry is whatever the client typed. An attacker could have dodged per-IP sign-in limits or used them to lock out someone else's address. Not exploitable on the current Vercel deployment | Medium (for the AWS design) | `CLIENT_IP_HEADER_POSITION=last` reads the entry the load balancer added; documented in the AWS guide; unit tests in `frontend/src/lib/client-ip.test.ts` |
 | 2 | **A retrieval passage labeled with the wrong section.** When a short introduction was merged into the next section, the chunk kept the introduction's heading, so the "Recognize it" sections of three runbooks were labeled only with the document title. Citations pointed at the right text under the wrong name. Found by the evaluation set | Low (quality, citation accuracy) | The merged chunk takes the section's heading; bundled documents are re-chunked on start when the chunker's output changes (`test_bundled_documents_are_rechunked_when_the_chunker_changes`) |
 | 3 | **Exact identifiers ranked low in keyword search.** "What does T1110.003 describe?" ranked the T1110.003 passage 7th, below passages that only matched "ATT&CK technique". Found by the evaluation set | Low (quality) | Exact identifier matches (technique IDs, event IDs) rank first. Offline recall@6 went from 65% to 85% and MRR from 0.22 to 0.68 |
+| 4 | **Build output committed to the repository.** Running the dependency audit (`pip install .`) created `backend/build/`, a copy of the source tree, which went into a commit. No secrets were in it (it mirrors tracked source), but it was stale code anyone could mistake for the real thing. Found by the recheck | Low (hygiene) | Removed, and `backend/build/` added to `.gitignore` |
+| 5 | **An interrupted evaluation run blocked new ones for an hour.** If the server restarted mid-run (a deploy or a settings change), the run stayed "running" until a one-hour timeout, and only one run may be active. Found by the recheck | Low (availability of an admin feature) | A run whose background job has ended is marked failed at once (`test_a_run_whose_job_died_is_failed_at_once_and_unblocks_new_runs`) |
 
 ## The evaluation feature's own controls
 

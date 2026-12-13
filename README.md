@@ -71,7 +71,7 @@ From an investigation, the AI proposes up to five findings: a conclusion, its se
 
 ## AI evaluations
 
-A versioned set of 23 questions measures the assistant the way an analyst uses it: same retrieval, prompt and server checks. Each run records **recall@k and MRR** (was the right passage found, and how high), **groundedness** (a model grader checks each claim against the sources it cites), **required facts**, **citation validity**, refusals of questions the sources can't answer, **prompt-injection** resistance, per-stage **latency**, tokens and estimated **cost**. Admins start live runs from the **AI evaluations** page; results, a trend across runs and each question's answer and grader verdicts are visible to every signed-in user. CI runs the set offline on every push and fails if retrieval drops below its floor. The set has already paid for itself: it found two retrieval bugs, and fixing them raised offline recall@6 from 65% to 85%.
+A versioned set of 23 questions measures the assistant the way an analyst uses it: same retrieval, prompt and server checks. Each run records **recall@k and MRR** (was the right passage found, and how high), **groundedness** (a model grader checks each claim against the sources it cites), **required facts**, **citation validity**, refusals of questions the sources can't answer, **prompt-injection** resistance, per-stage **latency**, tokens and estimated **cost**. Admins start live runs from the **AI evaluations** page; results, a trend across runs and each question's answer and grader verdicts are visible to every signed-in user. CI runs the set offline on every push and fails if retrieval drops below its floor. The set has already paid for itself: it found two retrieval bugs, and fixing them raised offline recall@6 from 65% to 85%. On the live demo (Gemini Flash-Lite, December 12, 2026) the assistant passed 22 of 23, with 95% recall@6, 100% groundedness, 100% valid citations and no leaks; the one miss answered correctly from ATT&CK entries rather than the runbook the test expects.
 
 ## AI analyst
 
@@ -112,7 +112,7 @@ The browser only talks to the Next.js origin, which forwards `/api/*` to FastAPI
 
 ## Testing
 
-Every push runs lint, type checks, migration checks, **383 backend tests (97% coverage, 90% minimum)**, **34 browser tests** against a production build, web unit tests, the offline AI evaluation set, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
+Every push runs lint, type checks, migration checks, **386 backend tests (97% coverage, 90% minimum)**, **34 browser tests** against a production build, web unit tests, the offline AI evaluation set, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
 
 ```bash
 # Backend: unit + API tests against real PostgreSQL (needs a sentinelai_test database)
@@ -174,6 +174,7 @@ The live demo is the web app on Vercel, the API on Render (Docker, defined in [`
 | `SEED_PASSWORD` / `SEED_ADMIN_PASSWORD` | API | Optional: create the demo data and restore the shared demo logins on each start; the admin gets its own password |
 | `DEMO_KEEP_RECENT=true` | API | Optional, for a public demo: on each start, move the synthetic timeline forward so the newest event is "now" and the dashboard never goes empty |
 | `AI_PROVIDER` | API | `openai` or `gemini` (the demo uses Gemini's free tier) |
+| `GEMINI_MODEL` | API | Gemini chat model (default `gemini-flash-lite-latest`: about 500 free requests a day, against about 20 for Flash) |
 | `GEMINI_API_KEY` / `OPENAI_API_KEY` | API | Optional: the key for the chosen provider turns on the AI assistant, analyst and semantic search (keyword search works without it) |
 | `AI_REQUESTS_PER_DAY_SITE_WIDE` | API | Daily cap on new AI requests across all users (default 250), so a public demo stays inside a free tier |
 | `BACKEND_URL` | web (build time) | The API's URL; Next.js forwards `/api/*` there |

@@ -401,6 +401,23 @@ def test_a_run_left_running_is_marked_failed(db, kb):
     assert run.status == "failed" and "stopped" in run.error
 
 
+def test_a_run_whose_job_died_is_failed_at_once_and_unblocks_new_runs(
+    admin_client, db, kb, monkeypatch
+):
+    """A deploy restarts the server mid-run; the job queue later gives up on the job."""
+    from app.models import Job
+    from app.models.enums import JobStatus
+
+    monkeypatch.setattr(get_settings(), "ai_offline_fixtures", True)
+    hdr = {"X-Requested-With": "fetch"}
+    run = admin_client.post(f"{API}/runs", headers=hdr).json()
+    job = db.get(EvalRun, uuid.UUID(run["id"])).job_id
+    db.get(Job, job).status = JobStatus.failed
+    db.commit()
+    assert admin_client.get(f"{API}/runs").json()[0]["status"] == "failed"
+    assert admin_client.post(f"{API}/runs", headers=hdr).status_code == 202
+
+
 def test_cli_offline_run_saves_and_enforces_floors(db, kb, tmp_path, capsys):
     out = tmp_path / "eval.json"
     assert run_evals.main(["--save", "--json", str(out), "--min-recall", "0.8"]) == 0

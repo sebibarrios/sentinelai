@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi import Request
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.ai import assistant_prompts as ap
@@ -26,7 +26,8 @@ from app.db.base import utcnow
 from app.evals import dataset as ds
 from app.evals import grader
 from app.evals import runner as r
-from app.models import EvalResult, EvalRun, User
+from app.models import EvalResult, EvalRun, Job, User
+from app.models.enums import JobStatus
 from app.services import audit, jobs, knowledge, rate_limit
 from app.services.audit import Action
 
@@ -56,10 +57,25 @@ def run_config(eval_set: ds.EvalSet, opts: r.RunOptions) -> dict[str, Any]:
 
 
 def _fail_stuck_runs(db: Session) -> None:
+    """A run whose job ended without finishing it (the server restarted mid-run, e.g. for
+    a deploy, and the job queue gave up on the job) is failed at once, so it doesn't block
+    new runs; one left active for over an hour is failed too, whatever happened."""
+    job_ended = (
+        select(Job.id)
+        .where(
+            Job.id == EvalRun.job_id,
+            Job.status.in_([JobStatus.failed, JobStatus.succeeded]),
+        )
+        .exists()
+    )
     db.execute(
         update(EvalRun)
-        .where(EvalRun.status.in_(ACTIVE), EvalRun.created_at < utcnow() - STUCK_AFTER)
+        .where(
+            EvalRun.status.in_(ACTIVE),
+            or_(EvalRun.created_at < utcnow() - STUCK_AFTER, job_ended),
+        )
         .values(status="failed", error="The run stopped before finishing.", finished_at=utcnow())
+        .execution_options(synchronize_session=False)
     )
 
 

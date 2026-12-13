@@ -35,7 +35,10 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-5-mini"
     openai_embedding_model: str = "text-embedding-3-small"
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-flash-latest"
+    # Flash-Lite: on Gemini's free tier the larger Flash model allows about 20 requests a
+    # day, which one evaluation run (or a few visitors) uses up; Flash-Lite allows about
+    # 500. Measured on the same questions, answer quality was the same (docs/V2-DESIGN.md).
+    gemini_model: str = "gemini-flash-lite-latest"
     gemini_embedding_model: str = "gemini-embedding-001"
     # How long Gemini "thinks" before answering: low keeps answers to seconds. Set to an
     # empty string to use the model's default.
@@ -53,8 +56,10 @@ class Settings(BaseSettings):
     # Evaluations: list prices used to estimate cost (USD per 1M tokens; the demo itself
     # runs on the free tier and pays nothing), and a pause between model calls on live runs
     # so the free tier's requests-per-minute limit isn't hit.
-    eval_price_input_per_m: float = 1.50
-    eval_price_output_per_m: float = 7.50
+    # Defaults: Gemini 3.5 Flash-Lite's list price (ai.google.dev/pricing, Oct 2026). Google
+    # doesn't say which version the "-latest" alias points to, so this is an estimate.
+    eval_price_input_per_m: float = 0.30
+    eval_price_output_per_m: float = 2.50
     eval_call_interval_s: float = 7.0
     eval_runs_per_day: int = 3
     report_exports_per_hour: int = 60

@@ -34,7 +34,9 @@ function runLabel(r: EvalRunSummary) {
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(r.created_at));
-  const outcome = r.summary && r.summary.pass_rate != null ? ` · ${pct(r.summary.pass_rate)} passed` : "";
+  const partial = r.summary && (r.summary.errors > 0 || r.summary.skipped > 0) ? " (partial)" : "";
+  const outcome =
+    r.summary && r.summary.pass_rate != null ? ` · ${pct(r.summary.pass_rate)} passed${partial}` : "";
   return `${when} · ${r.mode}${ACTIVE.has(r.status) ? " · in progress" : r.status === "failed" ? " · failed" : outcome}`;
 }
 
@@ -142,6 +144,12 @@ function RunView({ runId }: { runId: string }) {
         </p>
       )}
 
+      {s && s.errors > 0 && !s.stopped_because && (
+        <p className="rounded-lg border border-sev-medium/40 bg-sev-medium/5 p-4 text-sm" role="status">
+          {s.errors} question{s.errors === 1 ? "" : "s"} couldn&apos;t run because the model call failed. The scores
+          cover only the {s.completed} that ran; open a failed question for the error.
+        </p>
+      )}
       {s?.stopped_because && (
         <p className="rounded-lg border border-sev-medium/40 bg-sev-medium/5 p-4 text-sm" role="status">
           Stopped early: {s.stopped_because}. The remaining {s.skipped} question{s.skipped === 1 ? " was" : "s were"}{" "}
@@ -154,7 +162,7 @@ function RunView({ runId }: { runId: string }) {
             <Metric
               label="Pass rate"
               value={pct(s.pass_rate)}
-              hint={`${s.passed} of ${s.completed} questions${s.skipped ? `, ${s.skipped} skipped` : ""}`}
+              hint={`${s.passed} of ${s.completed} that ran${s.errors ? `; ${s.errors} failed to run` : ""}${s.skipped ? `; ${s.skipped} skipped` : ""}`}
             />
             <Metric
               label={`Recall@${run.config.k ?? 6}`}
@@ -171,15 +179,23 @@ function RunView({ runId }: { runId: string }) {
               value={live ? pct(s.facts) : "–"}
               hint={live ? `Citation validity ${pct(s.citation_validity)}` : "Scored on live runs only"}
             />
-            <Metric
-              label="Latency, p50 / p95"
-              value={
-                s.latency_ms.total.p50 == null
-                  ? "–"
-                  : `${secs(s.latency_ms.total.p50)} / ${secs(s.latency_ms.total.p95)}`
-              }
-              hint={`Retrieval p50 ${secs(s.latency_ms.retrieval.p50)} · model p50 ${secs(s.latency_ms.generation.p50)}`}
-            />
+            {live ? (
+              <Metric
+                label="Latency, p50 / p95"
+                value={
+                  s.latency_ms.total.p50 == null
+                    ? "–"
+                    : `${secs(s.latency_ms.total.p50)} / ${secs(s.latency_ms.total.p95)}`
+                }
+                hint={`Search p50 ${secs(s.latency_ms.retrieval.p50)} · model p50 ${secs(s.latency_ms.generation.p50)}`}
+              />
+            ) : (
+              <Metric
+                label="Search latency, p50 / p95"
+                value={`${secs(s.latency_ms.retrieval.p50)} / ${secs(s.latency_ms.retrieval.p95)}`}
+                hint="No model calls offline"
+              />
+            )}
             <Metric
               label="Cost per answer (est.)"
               value={
@@ -268,7 +284,11 @@ export default function EvaluationsPage() {
   const busy = list.some((r) => ACTIVE.has(r.status));
   const selected = picked && list.some((r) => r.id === picked) ? picked : (list[0]?.id ?? null);
   const trend = list
-    .filter((r) => r.mode === "live" && r.status === "completed" && r.summary)
+    // Only complete runs: a run cut short scores a different subset of questions.
+    .filter(
+      (r) =>
+        r.mode === "live" && r.status === "completed" && r.summary && !r.summary.errors && !r.summary.skipped,
+    )
     .slice()
     .reverse();
 
@@ -276,7 +296,7 @@ export default function EvaluationsPage() {
     <>
       <PageHeader
         title="AI evaluations"
-        description={`How well the assistant answers a fixed, versioned set of ${dataset.data?.cases.length ?? ""} security questions: retrieval, grounding, required facts, refusals and prompt-injection resistance.`}
+        description={`How well the assistant answers a fixed, versioned set of ${dataset.data ? `${dataset.data.cases.length} ` : ""}security questions: retrieval, grounding, required facts, refusals and prompt-injection resistance.`}
         actions={isAdmin ? <StartButton cases={dataset.data?.cases.length ?? 0} busy={busy} /> : undefined}
       />
       {runs.error ? (

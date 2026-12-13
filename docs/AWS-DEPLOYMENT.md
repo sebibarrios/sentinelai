@@ -35,7 +35,7 @@ Nothing in the application code. The differences are configuration:
 
 | Setting | Free demo | AWS |
 |---|---|---|
-| `BACKEND_URL` (web) | Render URL | The API service's URL |
+| `BACKEND_URL` (web, **build argument**) | Render URL, set in Vercel | The API service's URL, passed to `docker build` |
 | `CLIENT_IP_HEADER` (web) | `x-real-ip` (set by Vercel) | `x-forwarded-for` |
 | `CLIENT_IP_HEADER_POSITION` (web) | (unset: first entry) | `last` |
 | `DATABASE_URL` (api) | Neon direct connection | RDS endpoint, `sslmode=require` |
@@ -57,7 +57,13 @@ aws ecr create-repository --repository-name sentinelai-web
 aws ecr get-login-password | docker login --username AWS --password-stdin <account>.dkr.ecr.<region>.amazonaws.com
 
 docker buildx build --platform linux/arm64 -t <account>.dkr.ecr.<region>.amazonaws.com/sentinelai-api:v2 --push backend
-docker buildx build --platform linux/arm64 -t <account>.dkr.ecr.<region>.amazonaws.com/sentinelai-web:v2 --push frontend
+```
+
+Build the web image after the API service exists (step 4): Next.js resolves its `/api/*` rewrite at build time, so the API's URL is a build argument, not a runtime setting:
+
+```sh
+docker buildx build --platform linux/arm64 --build-arg BACKEND_URL=https://<api-url> \
+  -t <account>.dkr.ecr.<region>.amazonaws.com/sentinelai-web:v2 --push frontend
 ```
 
 In CI, push with GitHub's OIDC provider and an IAM role limited to these two repositories, so no long-lived AWS keys are stored in GitHub.
@@ -95,16 +101,16 @@ The task execution role gets `secretsmanager:GetSecretValue` on these ARNs only.
 
 ### 4. Services
 
-Create the API first, then the web app pointing at it. With ECS Express Mode, each service needs an image, a task execution role and an infrastructure role; secrets and environment variables go in the container definition.
+Create the API first, then build the web image with the API's URL (step 1) and create the web service. With ECS Express Mode, each service needs an image, a task execution role and an infrastructure role; secrets and environment variables go in the container definition.
 
 | | api | web |
 |---|---|---|
 | Image | `sentinelai-api:v2` | `sentinelai-web:v2` |
 | Size | 0.5 vCPU, 1 GB | 0.25 vCPU, 1 GB |
 | Port | 8000 | 3000 |
-| Health check | `/api/v1/health` | `/login` |
+| Health check | `/api/v1/health` (the one path open without the proxy secret) | `/login` |
 | Scaling | min 1, max 2 | min 1, max 3 |
-| Environment | `ENVIRONMENT=production`, `AI_PROVIDER=gemini` | `BACKEND_URL`, `CLIENT_IP_HEADER=x-forwarded-for`, `CLIENT_IP_HEADER_POSITION=last` |
+| Environment | `ENVIRONMENT=production`, `AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-flash-lite-latest` | `CLIENT_IP_HEADER=x-forwarded-for`, `CLIENT_IP_HEADER_POSITION=last` |
 | Secrets | jwt, proxy, database URL, Gemini key | proxy |
 
 **One API task is enough** for demo traffic. The background job worker (embeddings, evaluation runs) runs inside the API process and claims jobs with database row locks, and rate limits are counted in the database, so more tasks stay correct; each would just keep its own PDF cache. To scale out, raise the maximum, or run the worker as its own ECS service from the same image.

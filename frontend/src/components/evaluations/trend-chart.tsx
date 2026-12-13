@@ -26,7 +26,7 @@ export function TrendChart({ runs }: { runs: EvalRunSummary[] }) {
   return (
     <div className="h-64 w-full" role="img" aria-label="Pass rate, recall and groundedness across live evaluation runs">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ left: -16, right: 12, top: 8, bottom: 0 }}>
+        <LineChart data={data} margin={{ left: 0, right: 12, top: 12, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke="var(--line)" />
           <XAxis
             dataKey="label"
@@ -40,7 +40,7 @@ export function TrendChart({ runs }: { runs: EvalRunSummary[] }) {
             domain={[0, 100]}
             tickLine={false}
             axisLine={false}
-            width={44}
+            width={48}
             tickFormatter={(v) => `${v}%`}
             tick={{ fill: "var(--fg-muted)", fontSize: 12 }}
           />

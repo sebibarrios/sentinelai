@@ -30,3 +30,6 @@ frontend/playwright-report/
 .DS_Store
 .idea/
 .vscode/
+
+# Python build output (pip install .)
+backend/build/
