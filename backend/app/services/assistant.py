@@ -41,6 +41,9 @@ logger = logging.getLogger(__name__)
 MAX_QUESTION_CHARS = 1000
 HISTORY_TURNS = 3
 KNOWLEDGE_LIMIT = 6
+# At most this many passages from one document, so a large reference (ATT&CK) can't
+# crowd out a runbook that also answers the question (found by the evaluation set).
+PER_DOCUMENT = 3
 MAX_ALERTS = 15
 EVENTS_PER_ALERT = 8
 MAX_EVENTS = 40
@@ -90,11 +93,15 @@ def build_sources(
     mode = "hybrid" if embedder is not None else "keyword_only"
 
     try:
-        hits = knowledge.search(db, question, embedder=embedder, limit=KNOWLEDGE_LIMIT)
+        hits = knowledge.search(
+            db, question, embedder=embedder, limit=KNOWLEDGE_LIMIT, per_document=PER_DOCUMENT
+        )
     except AIUnavailable:
         # The question couldn't be embedded right now; keyword search still works.
         logger.warning("query embedding failed; falling back to keyword search")
-        hits = knowledge.search(db, question, embedder=None, limit=KNOWLEDGE_LIMIT)
+        hits = knowledge.search(
+            db, question, embedder=None, limit=KNOWLEDGE_LIMIT, per_document=PER_DOCUMENT
+        )
         mode = "keyword_only"
 
     for i, hit in enumerate(hits, start=1):

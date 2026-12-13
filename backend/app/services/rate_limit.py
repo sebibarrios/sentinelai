@@ -111,6 +111,16 @@ def report_versions_per_user() -> Limit:
     )
 
 
+def sample_logs_per_user() -> Limit:
+    """Fresh sample logs: each one uploaded adds a day of alerts to the shared demo."""
+    return Limit(
+        "sample_log_user",
+        get_settings().sample_logs_per_hour,
+        timedelta(hours=1),
+        "Sample log limit reached. Try again later.",
+    )
+
+
 def report_exports_per_user() -> Limit:
     return Limit(
         "report_pdf_user",

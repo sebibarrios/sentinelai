@@ -248,3 +248,36 @@ def test_failure_mid_pipeline_leaves_no_partial_data(analyst_client, monkeypatch
         upload(analyst_client, sample_csv(seed=3))
     assert db.query(SecurityEvent).count() == 0
     assert db.query(LogUpload).count() == 0
+
+
+def test_a_fresh_sample_log_uploads_and_detects_every_time(analyst_client, make_user, login):
+    """Visitors without a log file can download one: a day ending now with the demo's
+    attack scenarios, never a duplicate of an earlier download."""
+    first = analyst_client.get(f"{API}/uploads/sample")
+    assert first.status_code == 200
+    assert first.headers["content-type"].startswith("text/csv")
+    assert "attachment" in first.headers["content-disposition"]
+    second = analyst_client.get(f"{API}/uploads/sample")
+    assert first.content != second.content
+
+    a = upload(analyst_client, first.content, "a.csv")
+    assert a.status_code == 201, a.text
+    body = a.json()
+    assert body["rows_rejected"] == 0 and body["alerts_created"] >= 10
+    assert upload(analyst_client, second.content, "b.csv").status_code == 201
+
+    rules = {
+        x["rule_id"]
+        for x in analyst_client.get(f"{API}/alerts", params={"page_size": 100}).json()["items"]
+    }
+    assert {"AUTH-002", "WIN-001", "DNS-001", "NET-003"} <= rules
+
+    make_user("viewer@example.com", Role.viewer)
+    assert login("viewer@example.com").get(f"{API}/uploads/sample").status_code == 403
+
+
+def test_sample_logs_are_rate_limited(analyst_client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "sample_logs_per_hour", 2)
+    assert analyst_client.get(f"{API}/uploads/sample").status_code == 200
+    assert analyst_client.get(f"{API}/uploads/sample").status_code == 200
+    assert analyst_client.get(f"{API}/uploads/sample").status_code == 429

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { FileUp } from "lucide-react";
+import { Download, FileUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Pagination } from "@/components/pagination";
@@ -32,6 +32,41 @@ function formatSize(bytes: number) {
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** A fresh synthetic day of logs ending now, so a visitor can try an upload. */
+function SampleLogButton() {
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/v1/uploads/sample", { credentials: "same-origin" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error?.message ?? "Couldn't create a sample log.");
+      }
+      const name =
+        /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ??
+        "sentinelai-sample.csv";
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Sample log downloaded. Upload it below to see the detections.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't create a sample log.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Button variant="outline" onClick={download} disabled={busy}>
+      {busy ? <Loader2 className="animate-spin" /> : <Download />}
+      Download a sample log
+    </Button>
+  );
+}
+
 export default function UploadsPage() {
   const canUpload = useCan("analyst");
   const [page, setPage] = useState(1);
@@ -42,6 +77,7 @@ export default function UploadsPage() {
       <PageHeader
         title="Log uploads"
         description="Upload security logs. Detection rules run as soon as a file is parsed."
+        actions={canUpload ? <SampleLogButton /> : undefined}
       />
       {canUpload && <UploadCard />}
       <section
@@ -67,7 +103,7 @@ export default function UploadsPage() {
         ) : uploads.data.items.length === 0 ? (
           <EmptyState
             title="No uploads yet"
-            description="Try one of the sample files in the repository's sample-data folder."
+            description="No log file handy? Download a sample log above: a fresh day of sign-in, network, Windows and DNS activity with attacks in it."
           />
         ) : (
           <Table>

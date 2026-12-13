@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     eval_call_interval_s: float = 7.0
     eval_runs_per_day: int = 3
     report_exports_per_hour: int = 60
+    # Fresh sample logs generated per user per hour (Log uploads page).
+    sample_logs_per_hour: int = 5
     knowledge_searches_per_hour: int = 60  # per user
     ai_requests_per_hour: int = 20  # per user; cached answers don't count
     # Site-wide cap on new AI requests per 24 hours, so a public demo stays inside a

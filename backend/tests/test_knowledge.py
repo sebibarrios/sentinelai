@@ -362,3 +362,25 @@ def test_bundled_documents_are_rechunked_when_the_chunker_changes(db):
     assert knowledge.ensure_bundled(db)["replaced"] == 1
     db.commit()
     assert knowledge.ensure_bundled(db) == {"added": 0, "replaced": 0, "embedding_jobs_queued": 0}
+
+
+def test_a_per_document_cap_mixes_sources_without_losing_results(db):
+    """One large reference (the ATT&CK entries) can't fill every slot; if there aren't
+    enough other documents, the skipped passages fill the rest."""
+    knowledge.ensure_bundled(db)
+    db.commit()
+    question = "Which trusted Windows programs do attackers abuse to download or run code?"
+    plain = knowledge.search(db, question, embedder=None, limit=6)
+    capped = knowledge.search(db, question, embedder=None, limit=6, per_document=2)
+    per_doc: dict[str, int] = {}
+    for hit in capped:
+        per_doc[hit.document.title] = per_doc.get(hit.document.title, 0) + 1
+    assert len(capped) == len(plain)
+    assert max(per_doc.values()) <= 2 or len(per_doc) == 1
+    assert any(t.startswith("Runbook: Malware") for t in per_doc)
+    # Results stay in relevance order.
+    scores = [h.score for h in capped]
+    assert scores == sorted(scores, reverse=True)
+    # With a single matching document, the cap backfills instead of returning fewer.
+    only = knowledge.search(db, "T1110.003", embedder=None, limit=3, per_document=1)
+    assert len(only) == len(knowledge.search(db, "T1110.003", embedder=None, limit=3))

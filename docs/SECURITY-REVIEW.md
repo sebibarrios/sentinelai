@@ -12,7 +12,7 @@ A review of SentinelAI v2 before calling it done: dependencies, the deployed sit
 | Live API headers | `Cache-Control: no-store`, `X-Frame-Options: DENY`, `nosniff` |
 | Live boundaries | Evaluation API without a session: 401. The browser can't call the API host directly (CSP `connect-src 'self'`), and the API refuses calls without the web app's shared secret |
 | Static analysis | CodeQL (Python, TypeScript) passing on every push |
-| Tests | 386 backend tests (97% coverage), 34 browser tests, 3 web unit tests, offline AI evaluation floors; all in CI |
+| Tests | 389 backend tests (97% coverage), 35 browser tests, 3 web unit tests, offline AI evaluation floors; all in CI |
 | Open dependency PRs | 10, listed below for a decision |
 
 ## Findings and fixes in this phase
@@ -34,7 +34,7 @@ A review of SentinelAI v2 before calling it done: dependencies, the deployed sit
 | A grader that can be steered by the answer it grades | The answer and sources reach the grader inside the same escaped data block as other untrusted text, and its instructions say to ignore instructions inside them | `test_grader_scoring` |
 | Results that overstate safety | Pass/fail is decided on what an analyst would see after the server's checks; attempts the checks caught (a leaked prompt withheld, a link removed) are counted separately, so a blocked attack still fails its question | `test_live_failures_are_explained` |
 | A run silently left "running" | A run whose job died is marked failed after an hour | `test_a_run_left_running_is_marked_failed` |
-| Retrieval quietly getting worse | CI runs the offline set on every push and fails below 80% recall@6 or 80% pass rate, or on any leaked prompt or foreign link | CI step "AI evaluation set, offline" |
+| Retrieval quietly getting worse | CI runs the offline set on every push and fails below 90% recall@6 or 90% pass rate, or on any leaked prompt or foreign link | CI step "AI evaluation set, offline" |
 | Unaudited spending | Starting a run is recorded in the audit log | `test_admin_run_executes_as_a_job` |
 
 ## How each check was run

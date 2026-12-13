@@ -20,13 +20,13 @@ The demo runs on free hosting, so the first request after a quiet period can tak
 - An AI assistant (RAG with hybrid search) that cites a source for every claim; on a 23-question evaluation set it passes 22, with 100% of claims supported by their sources and no prompt-injection leaks
 - Human-in-the-loop AI findings, and versioned incident reports exported to PDF with a SHA-256 hash
 - Security built in and tested: Argon2id, role-based access, CSRF and CSP, an append-only audit log, and fixes for a lockout race and two denial-of-service bugs
-- 386 backend tests (97% coverage), 34 browser tests, CodeQL and the AI evaluation in CI; deploys only when green
+- 389 backend tests (97% coverage), 35 browser tests, CodeQL and the AI evaluation in CI; deploys only when green
 
 ![Overview dashboard](docs/screenshots/dashboard.jpg)
 
 ## What it does
 
-1. **Ingest.** Upload a CSV, JSON or NDJSON log file (up to 10 MB / 100,000 rows): sign-ins, network connections, Windows process and service events (event IDs 4624, 4625, 4688, 7045) and DNS queries. Column names from common exports are recognized (`EventID`, `NewProcessName`, `qname`...), outcomes are inferred where the event type implies them, and every row is validated, with bad rows reported line by line. The import is all-or-nothing. A 100,000-row file is parsed, stored, and run through every detection rule in about 8 seconds.
+1. **Ingest.** Upload a CSV, JSON or NDJSON log file (up to 10 MB / 100,000 rows): sign-ins, network connections, Windows process and service events (event IDs 4624, 4625, 4688, 7045) and DNS queries. Column names from common exports are recognized (`EventID`, `NewProcessName`, `qname`...), outcomes are inferred where the event type implies them, and every row is validated: valid rows are stored and bad ones reported line by line, in one transaction, so an upload is never left half-stored. No log file handy? **Download a sample log** on the Log uploads page: a fresh day of activity ending now, with the demo's attacks in it. A 100,000-row file is parsed, stored, and run through every detection rule in about 8 seconds.
 2. **Detect.** Fifteen rules flag what happened, each one a pure, unit-tested function; 13 have a fixed MITRE ATT&CK mapping (the other two, a burst of denied connections and a known-bad IP, aren't techniques in themselves):
 
    | Rule | Detects | ATT&CK |
@@ -126,7 +126,7 @@ The browser only talks to the Next.js origin, which forwards `/api/*` to FastAPI
 
 ## Testing
 
-Every push runs lint, type checks, migration checks, **386 backend tests (97% coverage, 90% minimum)**, **34 browser tests** against a production build, web unit tests, the offline AI evaluation set, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
+Every push runs lint, type checks, migration checks, **389 backend tests (97% coverage, 90% minimum)**, **35 browser tests** against a production build, web unit tests, the offline AI evaluation set, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
 
 ```bash
 # Backend: unit + API tests against real PostgreSQL (needs a sentinelai_test database)

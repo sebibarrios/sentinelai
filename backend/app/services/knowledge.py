@@ -22,6 +22,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import Text, func, literal, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -503,9 +504,15 @@ def search(
     embedder: EmbeddingClient | None,
     limit: int = 6,
     min_similarity: float | None = None,
+    per_document: int | None = None,
 ) -> list[Hit]:
     """Hybrid search. Only relevant hits are returned: semantically close (similarity at
-    or above the threshold) or a strong keyword match."""
+    or above the threshold) or a strong keyword match.
+
+    per_document caps how many of the results come from one document, so one large
+    reference (the ATT&CK entries) can't fill every slot and crowd out a runbook that
+    also answers the question. Skipped passages backfill any slots left over, so the cap
+    never returns fewer results than it would without it."""
     query = query.strip()[:1000]
     if not query:
         return []
@@ -560,7 +567,11 @@ def search(
             ranks[cid] = ranks.get(cid, 0.0) + 1.0 / (RRF_K + rank)
             keyword[cid] = matched
 
-    top = sorted(ranks, key=ranks.__getitem__, reverse=True)[:limit]
+    ordered = sorted(ranks, key=ranks.__getitem__, reverse=True)
+    if per_document is None:
+        top = ordered[:limit]
+    else:
+        top = _cap_per_document(db, ordered, limit, per_document)
     if not top:
         return []
     chunks = {
@@ -582,6 +593,32 @@ def search(
         for cid in top
         if cid in chunks
     ]
+
+
+def _cap_per_document(db: Session, ordered: list[int], limit: int, cap: int) -> list[int]:
+    if not ordered:
+        return []
+    owner = dict(
+        db.execute(
+            select(DocumentChunk.id, DocumentChunk.document_id).where(DocumentChunk.id.in_(ordered))
+        ).all()
+    )
+    chosen: list[int] = []
+    skipped: list[int] = []
+    per_doc: dict[Any, int] = {}
+    for cid in ordered:
+        if len(chosen) == limit:
+            break
+        doc = owner.get(cid)
+        if per_doc.get(doc, 0) < cap:
+            per_doc[doc] = per_doc.get(doc, 0) + 1
+            chosen.append(cid)
+        else:
+            skipped.append(cid)
+    chosen += skipped[: limit - len(chosen)]
+    # Keep relevance order for the model and the citations.
+    rank = {cid: i for i, cid in enumerate(ordered)}
+    return sorted(chosen, key=rank.__getitem__)
 
 
 __all__ = [

@@ -91,13 +91,14 @@ Three inputs are treated as hostile:
 | Reading another user's conversations | Conversations are private; someone else's ID returns 404, not 403 | `services/assistant.py` | `test_conversations_are_private` |
 | Malicious knowledge-base uploads | Admin-only; extension allow-list, content checks (PDF magic bytes, no binary text), size, page and chunk caps; encrypted or malformed PDFs rejected; duplicates refused; every outcome audited | `services/knowledge.py`, `api/v1/knowledge.py` | `test_bad_uploads_are_rejected_and_audited`, `test_duplicates_and_permissions` |
 | Draining the free AI quota | Assistant answers share the per-user hourly limit and site-wide daily budget, and a user over the limit is refused before the question is embedded; question embeddings have their own daily budget and fall back to keyword search when it's spent or the provider fails; no model call when nothing relevant is found | `services/ai.py`, `services/knowledge.py` | `test_hourly_limit_is_shared_with_other_ai_features`, `test_embedding_budget_falls_back_to_keywords`, `test_search_falls_back_to_keywords_when_the_provider_fails`, `test_no_relevant_sources_means_no_model_call_and_no_cost`, `test_a_user_over_the_limit_spends_no_shared_embedding_budget` |
+| Flooding the shared demo with sample logs | Generating a sample log is analyst-only and limited to 5 per user per hour; each is synthetic and uses documentation IP ranges | `api/v1/uploads.py` | `test_sample_logs_are_rate_limited` |
 | Draining the AI quota with evaluation runs | Admin-only; one run at a time and 3 a day; every answer and grading call counts against the site-wide daily budget, paced 7 s apart; questions after the budget runs out are recorded as skipped | `services/evaluations.py` | `test_runs_are_limited_per_day_and_need_ai`, `test_live_job_paces_and_counts_the_ai_budget` |
 | Answer quality silently getting worse | A versioned evaluation set (23 questions) measures retrieval, grounding, refusals and injection resistance; CI fails below recall and pass-rate floors on every push | `evals/`, `scripts/run_evals.py` | `test_offline_run_meets_the_retrieval_floor`; CI step "AI evaluation set, offline" |
 | Malformed model output | Structured output against a strict schema, re-validated with Pydantic before storage | `ai/client.py` | `test_schema_violation_is_reported_not_stored` |
 
 ### Supply chain and process
 
-- **CI** runs lint, migration drift checks, 386 backend tests with a 90% coverage floor, 34 browser tests, web unit tests, the offline AI evaluation floors, and a Docker Compose smoke test on every push.
+- **CI** runs lint, migration drift checks, 389 backend tests with a 90% coverage floor, 35 browser tests, web unit tests, the offline AI evaluation floors, and a Docker Compose smoke test on every push.
 - **Logs** are structured JSON with a request ID on every line (also returned as `X-Request-ID`); query strings aren't logged. Detailed system status is admin-only; the public health check reports only up/down.
 - **CodeQL** scans Python and TypeScript on every push and weekly.
 - **Dependabot** opens weekly update PRs for pip, npm, GitHub Actions, and base images.

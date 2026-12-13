@@ -1,6 +1,10 @@
+import csv
+import io
+import random
 import uuid
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -8,10 +12,11 @@ from app.api.deps import Analyst, Viewer
 from app.core.config import get_settings
 from app.core.errors import AppError, NotFound, PayloadTooLarge
 from app.db.session import get_db
+from app.ingest.synthetic import ALL_FIELDS, generate, generate_host_telemetry
 from app.models import LogUpload, User
 from app.schemas.common import Page, PageParams
 from app.schemas.security import UploadOut
-from app.services import audit
+from app.services import audit, rate_limit
 from app.services.audit import Action
 from app.services.uploads import ingest_upload
 
@@ -74,6 +79,30 @@ async def upload_log(
     )
     db.commit()
     return upload
+
+
+@router.get("/sample", response_class=Response)
+def sample_log(user: User = Analyst, db: Session = Depends(get_db)) -> Response:
+    """A fresh synthetic day of sign-in, network, Windows and DNS logs ending now, with the
+    demo's attack scenarios in it, so a visitor can try an upload without their own file.
+    Each download has new timestamps and background noise, so it's never a duplicate."""
+    rate_limit.reserve(db, rate_limit.sample_logs_per_user(), str(user.id))
+    db.commit()
+    end = datetime.now(UTC)
+    rng = random.SystemRandom()
+    rows = generate(end=end, seed=rng.randrange(1 << 30)).rows
+    rows += generate_host_telemetry(end=end, seed=rng.randrange(1 << 30)).rows
+    rows.sort(key=lambda r: r["timestamp"])
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=ALL_FIELDS, restval="")
+    writer.writeheader()
+    writer.writerows(rows)
+    name = f"sentinelai-sample-{end:%Y%m%d-%H%M%S}.csv"
+    return Response(
+        buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 @router.get("", response_model=Page[UploadOut])

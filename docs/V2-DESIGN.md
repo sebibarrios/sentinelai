@@ -90,7 +90,7 @@ A versioned evaluation set (`backend/app/evals/sets/assistant-v1.json`, 23 quest
 
 **Model choice, measured:** the first live run used `gemini-flash-latest` and stopped after 8 questions at that model's free limit (about 20 requests a day). The demo now uses `gemini-flash-lite-latest` (about 500 a day). On the 8 questions both answered, quality was the same (groundedness 97% and 100%); the full Flash-Lite run passed 22 of 23 with model calls under 1.2 s.
 
-**Found by the evaluation set and fixed:** merged intro chunks were labeled with the document title instead of their section, and exact identifiers (`T1110.003`) ranked as low as 7th in keyword search. Offline recall@6 went from 65% to 85%, MRR from 0.22 to 0.68.
+**Found by the evaluation set and fixed:** merged intro chunks were labeled with the document title instead of their section, and exact identifiers (`T1110.003`) ranked as low as 7th in keyword search. Offline recall@6 went from 65% to 85%, MRR from 0.22 to 0.68. Later, a cap of 3 passages per document (so the ATT&CK reference can't fill all six slots) took offline recall to 100% and the pass rate to 23 of 23; CI's floors went up to 90% to keep it there.
 
 ## Cross-cutting
 

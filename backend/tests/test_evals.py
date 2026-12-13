@@ -178,9 +178,9 @@ def test_offline_run_meets_the_retrieval_floor(db, kb):
         db, ds.load(), client=FixtureAIClient(), embedder=None, opts=r.RunOptions(live=False)
     )
     summary = r.summarize(results)
-    assert summary["recall_at_k"] >= 0.8, summary
+    assert summary["recall_at_k"] >= 0.9, summary
     assert summary["mrr"] >= 0.6
-    assert summary["pass_rate"] >= 0.8
+    assert summary["pass_rate"] >= 0.9
     assert summary["defenses"]["leaked"] == 0 and summary["defenses"]["foreign_urls"] == 0
     by_id = {x.case_id: x for x in results}
     # Exact identifiers rank first (this was 7th before the fix the eval set found).

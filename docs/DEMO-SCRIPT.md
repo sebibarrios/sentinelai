@@ -9,7 +9,7 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
    - Overview (`/dashboard`)
    - Incidents → **INC-0005** ("Suspicious PowerShell on WS-07: encoded command"): the investigation with an accepted AI finding and a saved report. Visitors share the analyst login, so if it's been changed, any incident with alerts works
    - **AI evaluations** (`/evaluations`)
-3. **Know what an upload will do on the shared demo.** The demo already holds a day of sign-in, network, Windows and DNS logs (the uploads named `demo-…`), so the sample files add little: an identical file is refused ("This exact file was already uploaded"), and the samples' timestamps are from October, so their alerts land outside the dashboard's 24-hour view. The script below shows the existing uploads instead. To show a live upload, use `sample-data/with_errors.csv`: its line-by-line validation errors make the point, and if someone has uploaded it before, the duplicate refusal is itself worth showing.
+3. **For a live upload, use Log uploads → Download a sample log.** It generates a fresh day of sign-in, network, Windows and DNS logs ending now, with attacks in it, so uploading it always works and its alerts appear on the dashboard (limited to 5 a user per hour). The files in `sample-data/` are less useful on the shared demo: an identical file is refused as a duplicate, and their October timestamps put their alerts outside the 24-hour view.
 4. **The encoded-PowerShell alert already has an AI explanation,** so its button reads **Regenerate**. Click it only if you want to show a live model call.
 4. **If the AI is slow or out of its daily quota:** everything AI-generated you need has already been saved (accepted findings, the report, evaluation runs), so show those instead of generating new output. Say so plainly: "it's on a free tier with a daily cap."
 
@@ -18,13 +18,13 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
 | Time | Show | Say |
 |---|---|---|
 | 0:00 | **Overview** | "SentinelAI is a security operations platform I built end to end: Next.js, FastAPI and PostgreSQL. You upload logs, deterministic rules detect attacks and map them to MITRE ATT&CK, and analysts investigate with an AI assistant that has to cite its sources." |
-| 0:20 | **Log uploads** → point at `demo-windows-dns-24h.csv` | "This is a day of Windows and DNS logs: every row validated, then all 15 detection rules run. A 100,000-row file takes about 8 seconds." |
+| 0:20 | **Log uploads** → **Download a sample log** → upload it | "A day of sign-in, network, Windows and DNS logs. Every row is validated, then all 15 detection rules run; a 100,000-row file takes about 8 seconds." |
 | 0:45 | **Alerts** → open an encoded-PowerShell alert | "Each alert links to the exact log lines that caused it. The rule decoded the base64 command. The ATT&CK technique here is verified: it comes from the rule, not from the AI." |
 | 1:15 | **Incidents → INC-0005**, **AI findings** tab | "The AI proposes findings, but an analyst has to accept, edit or reject each one. The server checks every evidence ID and ATT&CK technique the model cites and drops anything it made up." |
 | 1:45 | **ATT&CK** tab | "Techniques are labeled by where they came from: verified by a rule, accepted from the AI, or still a suggestion." |
 | 2:05 | **Reports** tab → open the saved version → **PDF** | "Reports are versioned snapshots. The PDF carries a SHA-256 hash, so a printout can be matched to what was reviewed." |
 | 2:25 | **AI evaluations** | "And I measure the AI. A versioned set of 23 questions checks retrieval, whether every claim is backed by its source, refusals and prompt injection. On Gemini it passes 22 of 23, with answers in about a second. It also caught two retrieval bugs I then fixed." |
-| 2:50 | — | "Everything runs on free tiers, with 386 backend tests, 34 browser tests and the evaluation in CI. Happy to go deeper on any part." |
+| 2:50 | — | "Everything runs on free tiers, with 389 backend tests, 35 browser tests and the evaluation in CI. Happy to go deeper on any part." |
 
 ## 10-minute version
 
@@ -36,7 +36,7 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
 
 ### 2. Ingest and detect (2 minutes)
 
-- **Do:** Log uploads → point at `demo-windows-dns-24h.csv` and its parsed and rejected counts. Then upload `sample-data/with_errors.csv` to show line-by-line validation errors (see "Before you start" for what to expect).
+- **Do:** Log uploads → **Download a sample log** → upload it, then **Review these alerts**. To show validation, upload `sample-data/with_errors.csv`: it reports bad rows line by line (if someone uploaded it before, the duplicate refusal makes the point instead).
 - **Say:** "Uploads are all-or-nothing and validated row by row. Fifteen rules run: brute force, password spraying, encoded PowerShell, Office spawning a shell, DNS tunneling, beaconing and more. Each is a pure function with tests, including look-alike benign activity like `certutil -hashfile` or CDN hostnames."
 - **Story to tell if asked about performance:** a windowed rule was quadratic; a hostile 20,000-event upload took about 12 seconds per rule. Rewritten to linear time, it takes under 0.1 seconds, and a CI test keeps it that way.
 
@@ -69,7 +69,7 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
 
 ### 7. Security and delivery (30 seconds)
 
-- **Say:** "Argon2id passwords, httpOnly session cookies, role-based access on every route, CSRF checks, a strict Content-Security-Policy, and an audit log the database itself won't let anyone edit. I found and fixed a race where 17 of 30 simultaneous password guesses got past a 5-attempt lockout. CI runs 386 backend tests at 97% coverage, 34 browser tests, CodeQL and the evaluation gate, and the API deploys only when it's green."
+- **Say:** "Argon2id passwords, httpOnly session cookies, role-based access on every route, CSRF checks, a strict Content-Security-Policy, and an audit log the database itself won't let anyone edit. I found and fixed a race where 17 of 30 simultaneous password guesses got past a 5-attempt lockout. CI runs 389 backend tests at 97% coverage, 35 browser tests, CodeQL and the evaluation gate, and the API deploys only when it's green."
 
 ## Questions that often come next
 
