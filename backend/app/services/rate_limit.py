@@ -72,6 +72,16 @@ def ai_requests_site_wide() -> Limit:
     )
 
 
+def eval_runs_per_day() -> Limit:
+    """Live evaluation runs, site-wide (each uses about two AI requests per question)."""
+    return Limit(
+        "eval_runs",
+        get_settings().eval_runs_per_day,
+        timedelta(hours=24),
+        "The daily limit for evaluation runs is reached. Try again tomorrow.",
+    )
+
+
 def embeddings_site_wide() -> Limit:
     """Question embeddings (searches and assistant questions) per day, site-wide. When
     used up, search quietly falls back to keywords only."""

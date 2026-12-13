@@ -65,8 +65,10 @@ def test_chunks_follow_headings_and_respect_the_size_limit():
     )
     chunks = chunk_markdown(text)
     assert all(c.token_count <= MAX_TOKENS for c in chunks)
-    # The tiny intro rides along with the next section instead of being its own chunk.
-    assert chunks[0].heading == "Playbook" and "Short intro." in chunks[0].content
+    # The tiny intro rides along with the next section instead of being its own chunk, and
+    # the chunk is named after that section (found by the evaluation set: the merged chunk
+    # was labelled with the document title, hiding its "Recognize it" section).
+    assert chunks[0].heading == "Playbook > Detect" and "Short intro." in chunks[0].content
     assert "4625" in chunks[0].content
     contain = [c for c in chunks if c.heading == "Playbook > Contain"]
     assert len(contain) >= 2
@@ -345,3 +347,18 @@ def test_uploaded_documents_can_be_deleted_but_bundled_ones_cannot(db, admin_cli
     assert bundled["source"] == "bundled"
     assert admin_client.delete(f"{API}/knowledge/documents/{bundled['id']}").status_code == 409
     assert "knowledge.deleted" in db.scalars(select(AuditLog.action)).all()
+
+
+def test_bundled_documents_are_rechunked_when_the_chunker_changes(db):
+    """Unchanged text chunked by an older chunker is replaced at the next start, so a
+    chunking fix reaches documents that were already loaded."""
+    from app.models import DocumentChunk
+
+    knowledge.ensure_bundled(db)
+    db.commit()
+    chunk = db.query(DocumentChunk).order_by(DocumentChunk.id).first()
+    chunk.heading = "stale heading"
+    db.commit()
+    assert knowledge.ensure_bundled(db)["replaced"] == 1
+    db.commit()
+    assert knowledge.ensure_bundled(db) == {"added": 0, "replaced": 0, "embedding_jobs_queued": 0}

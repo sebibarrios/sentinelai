@@ -10,6 +10,7 @@ import {
   Bot,
   FileText,
   FileUp,
+  FlaskConical,
   FolderKanban,
   LayoutDashboard,
   List,
@@ -76,6 +77,7 @@ const NAV: NavGroup[] = [
     items: [
       { href: "/assistant", label: "AI assistant", icon: Bot, minRole: "analyst" },
       { href: "/knowledge", label: "Knowledge base", icon: BookOpen },
+      { href: "/evaluations", label: "AI evaluations", icon: FlaskConical },
     ],
   },
   {

@@ -99,9 +99,11 @@ def chunk_markdown(text: str) -> list[Chunk]:
     pending_heading, pending = "", ""
     for heading, body in _sections(text):
         if pending:
-            # A tiny section (e.g. a one-line intro) rides along with the next one.
+            # A tiny section (e.g. a one-line intro) rides along with the next one, which
+            # names the chunk: it holds most of the text, and its heading is what a search
+            # result should show ("Runbook > Recognize it", not just "Runbook").
             body = f"{pending}\n\n{body}"
-            heading = pending_heading or heading
+            heading = heading or pending_heading
             pending_heading, pending = "", ""
         if estimate_tokens(body) < MIN_TOKENS:
             pending_heading, pending = heading, body

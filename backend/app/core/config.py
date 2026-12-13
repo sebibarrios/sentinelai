@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     # Report versions saved and PDFs exported per user per hour (rendering a full report
     # takes seconds of CPU; the demo's analyst login is public).
     report_versions_per_hour: int = 20
+    # Evaluations: list prices used to estimate cost (USD per 1M tokens; the demo itself
+    # runs on the free tier and pays nothing), and a pause between model calls on live runs
+    # so the free tier's requests-per-minute limit isn't hit.
+    eval_price_input_per_m: float = 1.50
+    eval_price_output_per_m: float = 7.50
+    eval_call_interval_s: float = 7.0
+    eval_runs_per_day: int = 3
     report_exports_per_hour: int = 60
     knowledge_searches_per_hour: int = 60  # per user
     ai_requests_per_hour: int = 20  # per user; cached answers don't count

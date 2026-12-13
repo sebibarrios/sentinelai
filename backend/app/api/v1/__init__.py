@@ -7,6 +7,7 @@ from app.api.v1 import (
     audit,
     auth,
     dashboard,
+    evaluations,
     events,
     health,
     incidents,
@@ -36,6 +37,7 @@ ROUTERS = (
     knowledge,
     audit,
     jobs,
+    evaluations,
 )
 for module in (*ROUTERS, system):
     api_router.include_router(module.router)

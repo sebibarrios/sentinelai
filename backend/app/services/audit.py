@@ -43,6 +43,7 @@ class Action(StrEnum):
     finding_reviewed = "investigation.finding_reviewed"
     report_created = "report.created"
     report_exported = "report.exported"
+    eval_started = "ai.evaluation_started"
 
 
 def record(

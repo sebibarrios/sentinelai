@@ -32,7 +32,7 @@ include = ["app*"]
 
 # Data files the app reads at runtime, so an installed copy has them too.
 [tool.setuptools.package-data]
-app = ["attack/*.json", "reports/fonts/*", "knowledge/bundled/**/*"]
+app = ["attack/*.json", "reports/fonts/*", "knowledge/bundled/**/*", "evals/sets/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

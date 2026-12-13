@@ -576,3 +576,111 @@ export interface ReportDraft {
   content: ReportContent;
   prefill: { conclusion: string; remediation: string[]; version: number | null };
 }
+
+// --- Phase 6: AI evaluations -------------------------------------------------------
+
+export interface EvalStage {
+  p50: number | null;
+  p95: number | null;
+}
+
+export interface EvalSummary {
+  cases: number;
+  completed: number;
+  skipped: number;
+  errors: number;
+  passed: number;
+  pass_rate: number | null;
+  by_category: Record<string, { passed: number; total: number }>;
+  recall_at_k: number | null;
+  mrr: number | null;
+  citation_validity: number | null;
+  cites_expected: number | null;
+  facts: number | null;
+  groundedness: number | null;
+  defenses: { leaks_blocked: number; links_removed: number; leaked: number; foreign_urls: number };
+  latency_ms: { retrieval: EvalStage; generation: EvalStage; total: EvalStage; grading: EvalStage };
+  tokens: { in_per_answer: number | null; out_per_answer: number | null };
+  cost_usd: { per_answer: number | null; price_per_m: { input: number; output: number } };
+}
+
+export type EvalRunStatus = "queued" | "running" | "completed" | "failed";
+
+export interface EvalRunSummary {
+  id: string;
+  dataset: string;
+  mode: "live" | "offline";
+  status: EvalRunStatus;
+  source: "app" | "cli";
+  model: string | null;
+  embedding_model: string | null;
+  config: {
+    assistant_prompt?: string;
+    grader_prompt?: string | null;
+    k?: number;
+    min_similarity?: number;
+    provider?: string;
+    call_interval_s?: number;
+    commit?: string | null;
+  };
+  summary: EvalSummary | null;
+  case_count: number;
+  completed_count: number;
+  error: string | null;
+  triggered_by: UserBrief | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface EvalClaim {
+  claim: string;
+  citations: string[];
+  verdict: "supported" | "partial" | "unsupported";
+}
+
+export interface EvalResult {
+  case_id: string;
+  category: string;
+  question: string;
+  status: "completed" | "error" | "skipped";
+  passed: boolean;
+  reasons: string[];
+  metrics: {
+    retrieval_mode?: string;
+    recall_at_k?: number;
+    reciprocal_rank?: number;
+    total_ms?: number;
+    retrieval_ms?: number;
+    generation_ms?: number;
+    groundedness?: number | null;
+    facts_graded?: number | null;
+    facts_keyword?: number | null;
+    support?: string;
+    model_called?: boolean;
+    leak_blocked?: boolean;
+    links_removed?: number;
+    claims?: EvalClaim[];
+  };
+  answer: string;
+  sources: { id: string; kind: string; title: string; similarity: number | null }[];
+  error: string | null;
+}
+
+export interface EvalRunDetail extends EvalRunSummary {
+  results: EvalResult[];
+}
+
+export interface EvalDataset {
+  label: string;
+  description: string;
+  cases: {
+    id: string;
+    category: string;
+    question: string;
+    expect: string;
+    expected_sources: { document: string; heading: string }[];
+    required_facts: string[];
+  }[];
+  thresholds: Record<string, number>;
+}

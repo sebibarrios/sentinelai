@@ -107,8 +107,12 @@ def ensure_bundled(db: Session) -> dict[str, int]:
                 KnowledgeDocument.source == "bundled", KnowledgeDocument.origin == origin
             )
         )
-        if existing is not None and existing.content_hash == _hash(redact(text)[0]):
-            continue
+        if (
+            existing is not None
+            and existing.content_hash == _hash(redact(text)[0])
+            and _stored_headings(db, existing) == _fresh_headings(text)
+        ):
+            continue  # unchanged text, chunked the way the current chunker would
         if existing is not None:
             db.delete(existing)
             db.flush()
@@ -119,6 +123,20 @@ def ensure_bundled(db: Session) -> dict[str, int]:
     db.flush()
     queued = queue_missing_embeddings(db)
     return {"added": added, "replaced": replaced, "embedding_jobs_queued": queued}
+
+
+def _stored_headings(db: Session, doc: KnowledgeDocument) -> list[str]:
+    return list(
+        db.scalars(
+            select(DocumentChunk.heading)
+            .where(DocumentChunk.document_id == doc.id)
+            .order_by(DocumentChunk.position)
+        )
+    )
+
+
+def _fresh_headings(text: str) -> list[str]:
+    return [c.heading[:300] for c in chunk_markdown(redact(text.replace("\x00", ""))[0])]
 
 
 def queue_missing_embeddings(db: Session) -> int:
@@ -528,13 +546,19 @@ def search(
             .limit(CANDIDATES)
         ).all()
         needed = min(2, len(terms))
-        rank = 0
-        for cid, lexemes in rows:
+        candidates = []
+        for position, (cid, lexemes) in enumerate(rows):
             matched = [t for t in terms if t in set(lexemes)]
-            if len(matched) >= needed or any(_IDENTIFIER.search(t) for t in matched):
-                rank += 1
-                ranks[cid] = ranks.get(cid, 0.0) + 1.0 / (RRF_K + rank)
-                keyword[cid] = matched
+            identifiers = sum(1 for t in matched if _IDENTIFIER.search(t))
+            if len(matched) >= needed or identifiers:
+                candidates.append((-identifiers, -len(matched), position, cid, matched))
+        # An exact identifier (T1110.003, 4625, a hostname) is the strongest keyword signal,
+        # then how many question terms a chunk contains, then Postgres's cover density.
+        # (Found by the evaluation set: generic words like "ATT&CK technique" matched every
+        # chunk of the reference and pushed the one with the asked-for ID down to 7th.)
+        for rank, (*_, cid, matched) in enumerate(sorted(candidates), start=1):
+            ranks[cid] = ranks.get(cid, 0.0) + 1.0 / (RRF_K + rank)
+            keyword[cid] = matched
 
     top = sorted(ranks, key=ranks.__getitem__, reverse=True)[:limit]
     if not top:
