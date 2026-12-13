@@ -77,5 +77,5 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
 | "How do you stop the AI from making things up?" | Assistant answer citations → AI evaluations groundedness |
 | "What happens with prompt injection?" | Evaluation injection questions; the INC-0006 note the model flagged instead of obeying |
 | "How would this run in production?" | `docs/AWS-DEPLOYMENT.md`: ECS on Fargate, RDS with pgvector, Secrets Manager, about $70 a month |
-| "What would you do next?" | MFA; a per-document cap in retrieval (the failing evaluation question); scaling the job worker out of the API process |
+| "What would you do next?" | MFA; a per-document cap in retrieval (the failing evaluation question); moving the job worker out of the API process |
 | "How did you test it?" | `docs/SECURITY.md`: every threat with its control and the test that proves it |
