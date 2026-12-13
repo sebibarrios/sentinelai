@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { pickClientIp } from "@/lib/client-ip";
+
 const SESSION_COOKIE = "sentinel_session";
 const PUBLIC_PATHS = ["/login", "/register"];
 
@@ -9,14 +11,14 @@ const CLIENT_IP_HEADER = "x-sentinel-client-ip";
 
 /**
  * The visitor's IP, read from a header set by trusted infrastructure in front of this
- * server (CLIENT_IP_HEADER, e.g. "x-real-ip" on Vercel). Without that setting we don't
- * guess: a header like X-Forwarded-For can be typed by anyone.
+ * server (CLIENT_IP_HEADER, e.g. "x-real-ip" on Vercel, or "x-forwarded-for" with
+ * CLIENT_IP_HEADER_POSITION=last behind an AWS load balancer). Without that setting we
+ * don't guess: a header like X-Forwarded-For can be typed by anyone.
  */
 function trustedClientIp(request: NextRequest): string | null {
   const header = process.env.CLIENT_IP_HEADER?.toLowerCase();
   if (!header) return null;
-  const value = request.headers.get(header);
-  return value ? value.split(",")[0].trim() : null;
+  return pickClientIp(request.headers.get(header), process.env.CLIENT_IP_HEADER_POSITION);
 }
 
 /**
