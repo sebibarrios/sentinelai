@@ -365,3 +365,36 @@ def test_saving_and_exporting_are_rate_limited(analyst_client, incident, monkeyp
     assert create(analyst_client, incident).status_code == 429
     assert analyst_client.get(f"{API}/incidents/{incident}/reports/1/pdf").status_code == 200
     assert analyst_client.get(f"{API}/incidents/{incident}/reports/1/pdf").status_code == 429
+
+
+def test_simultaneous_saves_get_distinct_versions(analyst_client, incident):
+    """Two analysts saving at once both try the next number; neither may fail or overwrite."""
+    import threading
+    import uuid
+
+    from app.db.session import SessionLocal
+    from app.models import Incident
+    from app.services import reports as svc
+
+    barrier = threading.Barrier(6)
+    results: list[int | str] = []
+
+    def save(i: int) -> None:
+        with SessionLocal() as s:
+            inc = s.get(Incident, uuid.UUID(incident))
+            user = s.scalar(select(User).where(User.email == "analyst@example.com"))
+            barrier.wait()
+            try:
+                results.append(
+                    svc.create_report(s, inc, user, conclusion=f"c{i}", remediation=[]).version
+                )
+            except Exception as exc:  # recorded so the assertion shows it
+                results.append(repr(exc))
+
+    threads = [threading.Thread(target=save, args=(i,)) for i in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert all(isinstance(r, int) for r in results), results
+    assert sorted(results) == [1, 2, 3, 4, 5, 6], results

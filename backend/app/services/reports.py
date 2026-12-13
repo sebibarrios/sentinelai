@@ -17,7 +17,6 @@ import json
 from typing import Any
 
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import attack
@@ -233,36 +232,31 @@ def create_report(
     db: Session, incident: Incident, user: User, *, conclusion: str, remediation: list[str]
 ) -> ReportVersion:
     content = build_content(db, incident, user, conclusion=conclusion, remediation=remediation)
-    for _ in range(3):  # two analysts saving at once both try the next number
-        version = (
-            db.scalar(
-                select(func.max(ReportVersion.version)).where(
-                    ReportVersion.incident_id == incident.id
-                )
-            )
-            or 0
-        ) + 1
-        content["version"] = version
-        report = ReportVersion(
-            incident_id=incident.id,
-            version=version,
-            content=content,
-            content_sha256=content_hash(content),
-            created_by_id=user.id,
+    # Lock the investigation's row while choosing the next version number, so analysts
+    # saving at the same moment take turns instead of colliding (the unique constraint on
+    # (incident, version) stays as a backstop). Held only until the commit below.
+    db.execute(select(Incident.id).where(Incident.id == incident.id).with_for_update())
+    version = (
+        db.scalar(
+            select(func.max(ReportVersion.version)).where(ReportVersion.incident_id == incident.id)
         )
-        db.add(report)
-        try:
-            db.flush()
-        except IntegrityError:
-            db.rollback()
-            continue
-        incident_svc.record(
-            db, incident, user, HistoryAction.report_created, field="report", new=f"v{version}"
-        )
-        db.commit()
-        db.refresh(report)
-        return report
-    raise RuntimeError("couldn't allocate a report version")  # pragma: no cover
+        or 0
+    ) + 1
+    content["version"] = version
+    report = ReportVersion(
+        incident_id=incident.id,
+        version=version,
+        content=content,
+        content_sha256=content_hash(content),
+        created_by_id=user.id,
+    )
+    db.add(report)
+    incident_svc.record(
+        db, incident, user, HistoryAction.report_created, field="report", new=f"v{version}"
+    )
+    db.commit()
+    db.refresh(report)
+    return report
 
 
 def list_reports(db: Session, incident: Incident) -> list[ReportVersion]:
