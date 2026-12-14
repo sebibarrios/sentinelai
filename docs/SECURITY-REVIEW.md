@@ -12,7 +12,7 @@ A review of SentinelAI v2 before calling it done: dependencies, the deployed sit
 | Live API headers | `Cache-Control: no-store`, `X-Frame-Options: DENY`, `nosniff` |
 | Live boundaries | Evaluation API without a session: 401. The browser can't call the API host directly (CSP `connect-src 'self'`), and the API refuses calls without the web app's shared secret |
 | Static analysis | CodeQL (Python, TypeScript) passing on every push |
-| Tests | 389 backend tests (97% coverage), 35 browser tests, 3 web unit tests, offline AI evaluation floors; all in CI |
+| Tests | 390 backend tests (97% coverage), 35 browser tests, 3 web unit tests, offline AI evaluation floors; all in CI |
 | Open dependency PRs | 10, listed below for a decision |
 
 ## Findings and fixes in this phase

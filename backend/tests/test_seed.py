@@ -120,3 +120,57 @@ def test_a_demo_seeded_before_host_telemetry_gets_it_on_the_next_start(db, monke
     seed.main()
     names = db.scalars(select(LogUpload.original_filename).order_by(LogUpload.created_at)).all()
     assert names == ["demo-auth-network-24h.csv", "demo-windows-dns-24h.csv"]
+
+
+def test_ai_findings_move_with_the_demo_timeline(db, monkeypatch):
+    """An incident 'opened 3 minutes ago' must not show a finding 'accepted 2 weeks ago'."""
+    from app.models import AiFinding
+    from app.models.enums import Confidence, FindingStatus, Severity
+
+    monkeypatch.setenv("SEED_PASSWORD", "shared-demo-pass")
+    monkeypatch.setenv("SEED_ADMIN_PASSWORD", "private-admin-pass")
+    seed.main()
+    incident = db.scalar(select(Incident).limit(1))
+    analyst = _user(db, "analyst@sentinel.demo")
+    long_ago = datetime.now(UTC) - timedelta(days=14)
+    db.add_all(
+        [
+            AiFinding(
+                incident_id=incident.id,
+                status=FindingStatus.accepted,
+                title="a",
+                statement="s",
+                severity=Severity.high,
+                confidence=Confidence.high,
+                proposed={},
+                model="m",
+                prompt_version="p",
+                requested_by_id=analyst.id,
+                created_at=long_ago,
+                reviewed_at=long_ago,
+            ),
+            AiFinding(
+                incident_id=incident.id,
+                status=FindingStatus.proposed,
+                title="b",
+                statement="s",
+                severity=Severity.high,
+                confidence=Confidence.high,
+                proposed={},
+                model="m",
+                prompt_version="p",
+                requested_by_id=analyst.id,
+                created_at=long_ago,
+            ),
+        ]
+    )
+    db.execute(text("UPDATE security_events SET occurred_at = occurred_at - interval '14 days'"))
+    db.commit()
+    now = datetime.now(UTC)
+    assert seed.keep_demo_timeline_recent(db, now=now) is not None
+    db.expire_all()
+    findings = {f.title: f for f in db.scalars(select(AiFinding))}
+    assert findings["a"].created_at > now - timedelta(days=1)
+    assert findings["a"].reviewed_at > now - timedelta(days=1)
+    assert findings["b"].reviewed_at is None  # unset stays unset
+    assert all(f.created_at <= now for f in findings.values())

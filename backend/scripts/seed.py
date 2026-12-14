@@ -87,6 +87,11 @@ _RECORD_TIMES = {
     "incident_notes": ["created_at"],
     "incident_history": ["created_at"],
     "log_uploads": ["created_at", "completed_at"],
+    # AI output on those records moves with them, or an incident "opened 3 minutes ago"
+    # would show a finding "accepted 2 days ago". Saved report versions are snapshots
+    # and keep their time, like the event times written into their content.
+    "ai_analyses": ["created_at"],
+    "ai_findings": ["created_at", "reviewed_at"],
 }
 _STALE_AFTER = timedelta(hours=6)
 

@@ -20,7 +20,7 @@ The demo runs on free hosting, so the first request after a quiet period can tak
 - An AI assistant (RAG with hybrid search) that cites a source for every claim; on a 23-question evaluation set it passes 22, with 100% of claims supported by their sources and no prompt-injection leaks
 - Human-in-the-loop AI findings, and versioned incident reports exported to PDF with a SHA-256 hash
 - Security built in and tested: Argon2id, role-based access, CSRF and CSP, an append-only audit log, and fixes for a lockout race and two denial-of-service bugs
-- 389 backend tests (97% coverage), 35 browser tests, CodeQL and the AI evaluation in CI; deploys only when green
+- 390 backend tests (97% coverage), 35 browser tests, CodeQL and the AI evaluation in CI; deploys only when green
 
 ![Overview dashboard](docs/screenshots/dashboard.jpg)
 
@@ -126,7 +126,7 @@ The browser only talks to the Next.js origin, which forwards `/api/*` to FastAPI
 
 ## Testing
 
-Every push runs lint, type checks, migration checks, **389 backend tests (97% coverage, 90% minimum)**, **35 browser tests** against a production build, web unit tests, the offline AI evaluation set, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
+Every push runs lint, type checks, migration checks, **390 backend tests (97% coverage, 90% minimum)**, **35 browser tests** against a production build, web unit tests, the offline AI evaluation set, a Docker Compose smoke test, and CodeQL. The API deploys only after CI passes.
 
 ```bash
 # Backend: unit + API tests against real PostgreSQL (needs a sentinelai_test database)

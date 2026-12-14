@@ -24,7 +24,7 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
 | 1:45 | **ATT&CK** tab | "Techniques are labeled by where they came from: verified by a rule, accepted from the AI, or still a suggestion." |
 | 2:05 | **Reports** tab → open the saved version → **PDF** | "Reports are versioned snapshots. The PDF carries a SHA-256 hash, so a printout can be matched to what was reviewed." |
 | 2:25 | **AI evaluations** | "And I measure the AI. A versioned set of 23 questions checks retrieval, whether every claim is backed by its source, refusals and prompt injection. On Gemini it passes 22 of 23, with answers in about a second. It also caught two retrieval bugs I then fixed." |
-| 2:50 | — | "Everything runs on free tiers, with 389 backend tests, 35 browser tests and the evaluation in CI. Happy to go deeper on any part." |
+| 2:50 | — | "Everything runs on free tiers, with 390 backend tests, 35 browser tests and the evaluation in CI. Happy to go deeper on any part." |
 
 ## 10-minute version
 
@@ -69,7 +69,7 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
 
 ### 7. Security and delivery (30 seconds)
 
-- **Say:** "Argon2id passwords, httpOnly session cookies, role-based access on every route, CSRF checks, a strict Content-Security-Policy, and an audit log the database itself won't let anyone edit. I found and fixed a race where 17 of 30 simultaneous password guesses got past a 5-attempt lockout. CI runs 389 backend tests at 97% coverage, 35 browser tests, CodeQL and the evaluation gate, and the API deploys only when it's green."
+- **Say:** "Argon2id passwords, httpOnly session cookies, role-based access on every route, CSRF checks, a strict Content-Security-Policy, and an audit log the database itself won't let anyone edit. I found and fixed a race where 17 of 30 simultaneous password guesses got past a 5-attempt lockout. CI runs 390 backend tests at 97% coverage, 35 browser tests, CodeQL and the evaluation gate, and the API deploys only when it's green."
 
 ## Questions that often come next
 
