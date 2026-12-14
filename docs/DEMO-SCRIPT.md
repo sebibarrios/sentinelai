@@ -23,7 +23,7 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
 | 1:15 | **Incidents → INC-0005**, **AI findings** tab | "The AI proposes findings, but an analyst has to accept, edit or reject each one. The server checks every evidence ID and ATT&CK technique the model cites and drops anything it made up." |
 | 1:45 | **ATT&CK** tab | "Techniques are labeled by where they came from: verified by a rule, accepted from the AI, or still a suggestion." |
 | 2:05 | **Reports** tab → open the saved version → **PDF** | "Reports are versioned snapshots. The PDF carries a SHA-256 hash, so a printout can be matched to what was reviewed." |
-| 2:25 | **AI evaluations** | "And I measure the AI. A versioned set of 23 questions checks retrieval, whether every claim is backed by its source, refusals and prompt injection. On Gemini it passes 22 of 23, with answers in about a second. It also caught two retrieval bugs I then fixed." |
+| 2:25 | **AI evaluations** | "And I measure the AI. A versioned set of 23 questions checks retrieval, whether every claim is backed by its source, refusals and prompt injection. On Gemini it passes all 23, with answers in a few seconds. It also caught three retrieval problems, which I fixed." |
 | 2:50 | — | "Everything runs on free tiers, with 390 backend tests, 35 browser tests and the evaluation in CI. Happy to go deeper on any part." |
 
 ## 10-minute version
@@ -61,10 +61,10 @@ Two versions: a **3-minute** tour for a screening call or a recorded video, and 
 
 ### 6. Measuring the AI (1.5 minutes)
 
-- **Do:** AI evaluations → metric cards → expand the failed question.
-- **Say:** "Twenty-three questions: runbooks, ATT&CK, questions it must refuse, and prompt injections. Each run measures recall@k and MRR, groundedness graded claim by claim, citation validity, latency and cost. Two live runs on Gemini Flash-Lite both scored 22 of 23, with 100% groundedness and no leaks."
-- **The honest failure:** "This one fails because search filled every slot with ATT&CK entries, so the answer, while correct, missed certutil from the runbook. I kept the test strict rather than loosen it."
-- **The engineering story:** "The evaluation found two bugs on its first run: a chunk labeled with the wrong section, and exact technique IDs ranking 7th. Fixing them took offline recall from 65% to 85%. CI now fails any change that drops retrieval below its floor."
+- **Do:** AI evaluations → metric cards and the trend chart → expand a question to show its answer, sources and the grader's verdict on each claim.
+- **Say:** "Twenty-three questions: runbooks, ATT&CK, questions it must refuse, and prompt injections. Each run measures recall@k and MRR, groundedness graded claim by claim, citation validity, latency and cost. The latest live run on Gemini Flash-Lite scored 23 of 23, with 100% groundedness, every required fact and no leaks."
+- **The failure I fixed properly:** "Two earlier runs scored 22: one question failed because search filled every slot with ATT&CK entries, so the answer missed certutil from the runbook. I kept the test strict and fixed retrieval instead, capping passages per document. The trend chart shows the step."
+- **The engineering story:** "The evaluation found two bugs on its first run: a chunk labeled with the wrong section, and exact technique IDs ranking 7th. Fixing them, plus the per-document cap, took offline recall from 65% to 100%. CI now fails any change that drops retrieval below its floor."
 - **Bonus story:** "The first live run hit Gemini's free limit of about 20 requests a day on the bigger model. I measured both models on the same questions, saw no quality difference, and switched to Flash-Lite, which allows about 500."
 
 ### 7. Security and delivery (30 seconds)

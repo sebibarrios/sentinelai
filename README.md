@@ -17,7 +17,7 @@ The demo runs on free hosting, so the first request after a quiet period can tak
 **Highlights**
 
 - 15 detection rules, 13 of them mapped to MITRE ATT&CK; a 100,000-event upload is processed in about 8 seconds
-- An AI assistant (RAG with hybrid search) that cites a source for every claim; on a 23-question evaluation set it passes 22, with 100% of claims supported by their sources and no prompt-injection leaks
+- An AI assistant (RAG with hybrid search) that cites a source for every claim; on a 23-question evaluation set it passes all 23, with 100% of claims supported by their sources and no prompt-injection leaks
 - Human-in-the-loop AI findings, and versioned incident reports exported to PDF with a SHA-256 hash
 - Security built in and tested: Argon2id, role-based access, CSRF and CSP, an append-only audit log, and fixes for a lockout race and two denial-of-service bugs
 - 390 backend tests (97% coverage), 35 browser tests, CodeQL and the AI evaluation in CI; deploys only when green
@@ -85,7 +85,7 @@ From an investigation, the AI proposes up to five findings: a conclusion, its se
 
 ![AI evaluations dashboard](docs/screenshots/evaluations.jpg)
 
-A versioned set of 23 questions measures the assistant the way an analyst uses it: same retrieval, prompt and server checks. Each run records **recall@k and MRR** (was the right passage found, and how high), **groundedness** (a model grader checks each claim against the sources it cites), **required facts**, **citation validity**, refusals of questions the sources can't answer, **prompt-injection** resistance, per-stage **latency**, tokens and estimated **cost**. Admins start live runs from the **AI evaluations** page; results, a trend across runs and each question's answer and grader verdicts are visible to every signed-in user. CI runs the set offline on every push and fails if retrieval drops below its floor. The set has already paid for itself: it found two retrieval bugs, and fixing them raised offline recall@6 from 65% to 85%. On the live demo (Gemini Flash-Lite, December 12, 2026) the assistant passed 22 of 23, with 95% recall@6, 100% groundedness, 100% valid citations and no leaks; the one miss answered correctly from ATT&CK entries rather than the runbook the test expects.
+A versioned set of 23 questions measures the assistant the way an analyst uses it: same retrieval, prompt and server checks. Each run records **recall@k and MRR** (was the right passage found, and how high), **groundedness** (a model grader checks each claim against the sources it cites), **required facts**, **citation validity**, refusals of questions the sources can't answer, **prompt-injection** resistance, per-stage **latency**, tokens and estimated **cost**. Admins start live runs from the **AI evaluations** page; results, a trend across runs and each question's answer and grader verdicts are visible to every signed-in user. CI runs the set offline on every push and fails if retrieval drops below its floor. The set has already paid for itself: it found three retrieval problems, and fixing them raised offline recall@6 from 65% to 100%. On the live demo (Gemini Flash-Lite, December 14, 2026) the assistant passed 23 of 23, with 100% recall@6, 100% groundedness, every required fact, 100% valid citations and no leaks. Earlier runs passed 22; the miss was fixed by capping how many passages can come from one document, so a large reference can't crowd out a runbook.
 
 ## AI analyst
 
